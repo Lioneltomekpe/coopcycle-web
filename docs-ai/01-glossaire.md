@@ -1,13 +1,13 @@
 # Glossaire
 
-> Basé sur le commit f54da230c du 2026-12-17.
+> Basé sur le commit a55369a68 du 2026-12-22.
 
 ## En bref
 Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages de cette documentation. Quand l'écran utilise un libellé différent, il est indiqué entre guillemets.
 
 ## Les acteurs
 
-**Client** : personne qui commande un repas ou une livraison. Il peut commander avec un compte ou en invité, sans compte (src/Security/OrderActionsVoter.php).
+**Client** : personne qui commande un repas ou une livraison. Il commande avec un compte. Commander en invité, sans compte, n'est possible que si la coopérative l'active (réglage « Autoriser à commander sans créer de compte »). Ce réglage n'est pas proposé quand le paiement en espèces est activé pour toute l'installation (src/Form/SettingsType.php, src/Controller/OrderController.php).
 
 **Restaurant (ou commerce)** : établissement qui vend des produits via la plateforme. Il a une carte, des horaires, un contrat avec la coopérative (src/Entity/LocalBusiness.php).
 
@@ -49,15 +49,15 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Statuts d'une tâche** : à faire, en cours, terminée, échouée, annulée (config/packages/workflow.yaml).
 
-**Créneau (time slot)** : fenêtre horaire proposée à un store pour ses livraisons, par exemple 10h-12h, avec ses règles de délai (src/Entity/TimeSlot.php).
+**Créneau (time slot)** : fenêtre horaire proposée pour une livraison, par exemple 10h-12h, avec ses règles de délai. Les créneaux servent aux stores et aux formulaires publics de livraison (src/Entity/TimeSlot.php, src/Entity/DeliveryForm.php).
 
 **Délai de prévenance** : temps minimum entre la commande et la fin d'un créneau pour que ce créneau reste proposé (src/Form/Type/TimeSlotChoice.php).
 
-**Livraison récurrente** : livraison programmée pour se répéter (par exemple tous les lundis) ; le logiciel crée les commandes à l'avance (src/Entity/Task/RecurrenceRule.php).
+**Livraison récurrente** : livraison programmée pour se répéter (par exemple tous les lundis). Les commandes d'une date sont créées quand un régulateur ouvre le tableau de dispatch sur cette date (aujourd'hui ou plus tard). Une récurrence peut être mise en pause, ou limitée par une date de début et de fin (js/app/dashboard/components/RightPanel.js, src/Entity/Task/RecurrenceRule.php).
 
-**Motif d'échec** : raison choisie quand une tâche ne peut pas être réalisée (client absent, adresse incorrecte, colis endommagé…) (src/Resources/config/failure_reasons.yml).
+**Motif d'échec** : raison choisie quand une tâche ne peut pas être réalisée (client absent, adresse incorrecte, colis endommagé…). La liste par défaut peut être remplacée par une liste propre à un store ou à un restaurant. Le logiciel pose lui-même deux motifs : « adresse à vérifier » et « prix à revoir » (src/Action/Task/FailureReasons.php, src/Resources/config/failure_reasons.yml).
 
-**Incident** : signalement d'un problème sur une tâche, ouvert jusqu'à ce qu'un régulateur le traite et le ferme (src/Entity/Incident/Incident.php).
+**Incident** : signalement d'un problème sur une tâche, ouvert jusqu'à ce qu'un régulateur le traite et le ferme. Un incident fermé peut être rouvert. Le logiciel en crée lui-même dans deux cas : aucune règle de prix ne correspond, ou l'adresse reçue d'un transporteur est introuvable (src/Entity/Incident/Incident.php, src/Pricing/PriceReviewIncidents.php, src/Transporter/ImportFromPoint.php).
 
 **Géorepérage (geofencing)** : détection de l'arrivée du coursier à moins de 300 m du point de remise (src/Entity/Task.php).
 
@@ -67,47 +67,54 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Tournée (tour)** : groupe de tâches enregistré par un régulateur, que l'on affecte d'un bloc à un coursier (src/Entity/Tour.php).
 
-**Affectation** : attribution d'une tâche à un coursier. Affecter une tâche affecte toute sa livraison (src/Entity/Delivery.php).
+**Affectation** : attribution d'une tâche à un coursier. En général, toute la livraison suit : collecte et remise vont au même coursier. Un régulateur peut aussi affecter une seule tâche (menu « Assigner la tâche ») : la collecte et la remise peuvent alors aller à deux coursiers différents (js/app/dashboard/components/context-menus/TasksContextMenu.js, src/Action/Task/AssignTrait.php).
 
 **Optimisation** : calcul automatique de l'ordre des arrêts d'une liste de tâches (src/Service/RouteOptimizer.php).
 
 ## L'argent
 
-**Contrat** : conditions financières entre la coopérative et un restaurant : frais payés par le client, montant facturé au restaurant, taux de commission, qui paie les frais de paiement (src/Entity/Contract.php).
+**Contrat** : conditions financières entre la coopérative et un restaurant : frais de livraison payés par le client et montant facturé au restaurant (chacun fixe ou calculé par un jeu de règles), taux de commission (un pour la livraison, un autre pour l'emporter), qui paie les frais de paiement (src/Entity/Contract.php, src/Form/ContractType.php).
 
 **Frais de livraison (client)** : montant que le client paie pour la livraison d'une commande de repas (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
 
-**Frais de plateforme (commission)** : part que la coopérative garde sur une commande de repas (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
+**Frais de plateforme** : part totale que la coopérative garde sur une commande de repas. Elle additionne la **commission** (un pourcentage des produits), le montant de livraison facturé au restaurant, le pourboire (commande livrée seulement) et certains frais de contenants réutilisables. Certaines promotions la réduisent. Elle ne descend jamais sous 0 (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
 
-**Jeu de règles de prix** : liste de règles qui calcule le prix d'une livraison de colis (distance, poids, colis, zone, horaire…) (src/Entity/Delivery/PricingRuleSet.php).
+**Jeu de règles de prix** : liste de règles qui calcule un prix (distance, poids, colis, zone, horaire…). Il sert aux livraisons de colis des stores, aux formulaires publics de livraison et aux contrats de restaurants à montant variable. Un store sans jeu de règles obtient des livraisons à 0 €, sans aucune alerte (src/Entity/Delivery/PricingRuleSet.php, src/Entity/DeliveryForm.php, src/Entity/Contract.php, src/Pricing/PricingManager.php).
 
 **Prix arbitraire** : prix saisi à la main par un régulateur, qui remplace le calcul (src/Entity/Sylius/ArbitraryPrice.php).
 
 **Supplément manuel** : ligne de prix ajoutée par un régulateur à partir d'une règle prévue pour cela (src/Pricing/ManualSupplement.php).
 
-**Autorisation / capture** : au moment de la commande, la somme est seulement réservée sur la carte (autorisation). Elle est réellement débitée plus tard (capture) (src/Service/StripeManager.php).
+**Autorisation / capture** : au moment de la commande, la somme est seulement réservée sur la carte (autorisation). Elle est réellement débitée plus tard (capture) (src/Service/StripeManager.php). Exception : avec Mercado Pago, une carte qui n'accepte pas ce débit différé est débitée dès la commande (src/Service/MercadopagoManager.php).
 
 **Remboursement** : restitution de tout ou partie d'un paiement déjà débité, avec une « partie responsable » : la plateforme ou le commerçant (src/Entity/Refund.php).
 
-**Avoir** : code promotionnel à usage unique offert à un client, utilisable chez le même restaurant (src/Api/State/CreateCreditNoteProcessor.php).
+**Avoir** : code promotionnel utilisable chez le même restaurant. Pour un client qui a un compte, il est réservé à ce client et utilisable une fois. Pour un client sans compte, il n'est réservé à personne : chaque client qui connaît le code peut l'utiliser une fois (src/Api/State/CreateCreditNoteProcessor.php).
 
 **Pourboire** : somme ajoutée par le client à sa commande (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
 
-**Paiement à la livraison** : paiement en espèces au moment de la remise, sans passage par un prestataire de paiement (src/Sylius/OrderProcessing/OrderPaymentProcessor.php).
+**Paiement à la livraison** (à l'écran : « Contre remboursement ») : paiement en espèces au moment de la remise, sans passage par un prestataire de paiement. Il peut aussi être proposé pour une commande à emporter (src/Entity/Sylius/Order.php, src/Form/Checkout/CheckoutPaymentType.php).
 
-**Titre-restaurant** : paiement partiel ou total par Edenred (src/Payment/Gateway/Edenred.php).
+**Titre-restaurant** : paiement partiel ou total par Edenred, Conecs, Swile ou Restoflash (les trois derniers passent par Paygreen). Le restaurant encaisse directement ; la coopérative doit lui facturer ses frais à part (src/Sylius/Payment/MealVoucherPaymentMethods.php, src/Payment/GatewayResolver.php).
 
-**Carte cadeau** : solde prépayé utilisable comme moyen de paiement (src/Payment/Gateway/GiftCard.php).
+**Carte cadeau** : solde prépayé utilisable comme moyen de paiement. Elle peut être réservée à un restaurant et avoir une date d'expiration. Elle est refusée pour une commande multi-restaurants et ne se cumule pas avec un titre-restaurant (src/Service/GiftCard/GiftCardManager.php).
 
 ## Sources
+- README.md
 - config/packages/security.yaml
 - config/packages/winzou_state_machine.yaml
 - config/packages/workflow.yaml
+- js/app/dashboard/components/RightPanel.js
+- js/app/dashboard/components/context-menus/TasksContextMenu.js
+- src/Action/Task/AssignTrait.php
+- src/Action/Task/FailureReasons.php
 - src/Api/State/CreateCreditNoteProcessor.php
+- src/Controller/OrderController.php
 - src/Domain/Order/Workflow/Guard.php
 - src/Entity/Contract.php
 - src/Entity/Delivery.php
 - src/Entity/Delivery/PricingRuleSet.php
+- src/Entity/DeliveryForm.php
 - src/Entity/Incident/Incident.php
 - src/Entity/LocalBusiness.php
 - src/Entity/Refund.php
@@ -119,17 +126,26 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 - src/Entity/TaskList.php
 - src/Entity/TimeSlot.php
 - src/Entity/Tour.php
+- src/Form/Checkout/CheckoutPaymentType.php
+- src/Form/ContractType.php
+- src/Form/SettingsType.php
 - src/Form/Type/TimeSlotChoice.php
 - src/Payment/Gateway/Edenred.php
 - src/Payment/Gateway/GiftCard.php
+- src/Payment/GatewayResolver.php
 - src/Pricing/ManualSupplement.php
+- src/Pricing/PriceReviewIncidents.php
+- src/Pricing/PricingManager.php
 - src/Resources/config/failure_reasons.yml
 - src/Security/OrderActionsVoter.php
+- src/Service/GiftCard/GiftCardManager.php
+- src/Service/MercadopagoManager.php
 - src/Service/RouteOptimizer.php
 - src/Service/StripeManager.php
 - src/Sylius/Order/OrderInterface.php
 - src/Sylius/OrderProcessing/OrderFeeProcessor.php
 - src/Sylius/OrderProcessing/OrderPaymentProcessor.php
+- src/Sylius/Payment/MealVoucherPaymentMethods.php
+- src/Transporter/ImportFromPoint.php
 - src/Utils/PreparationTimeCalculator.php
 - src/Validator/Constraints/OrderValidator.php
-- README.md

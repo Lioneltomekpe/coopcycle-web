@@ -1,10 +1,10 @@
 # Tarification et frais
 
-> Basé sur le commit f54da230c du 2026-12-17.
+> Basé sur le commit a55369a68 du 2026-12-22.
 
 ## En bref
-Il y a deux systèmes de prix. Pour un **repas**, le contrat du restaurant fixe ce que paie le client pour la livraison et ce que garde la coopérative (commission). Pour une **livraison de colis** (store), un jeu de règles calcule le prix.
-Si aucune règle ne correspond, la livraison est quand même créée au prix de 0 et un incident « prix à revoir » est ouvert pour un régulateur.
+Il y a deux systèmes de prix. Pour un **repas**, le contrat du restaurant fixe ce que paie le client pour la livraison et ce que garde la coopérative (commission et autres frais). Pour une **livraison de colis** (store), un jeu de règles calcule le prix.
+Attention : un store **sans jeu de règles** obtient des livraisons à 0 €, **sans aucune alerte**. S'il a un jeu de règles mais qu'aucune règle ne correspond, le prix est aussi 0 €, mais un incident « prix à revoir » est ouvert.
 
 ## Qui peut faire quoi
 
@@ -39,7 +39,7 @@ Si aucune règle ne correspond, la livraison est quand même créée au prix de 
 4. Deux modes de calcul existent : « la première règle qui correspond » ou « toutes les règles qui correspondent » (additionnées). Les règles sont lues de haut en bas (src/Pricing/PriceCalculationVisitor.php, src/Form/PricingRuleSetType.php).
 5. Quatre formes de prix sont possibles (src/Pricing/PriceExpressionParser.php) :
    - **fixe** ;
-   - **par palier** : un prix pour chaque tranche entamée au-delà d'un seuil. Par exemple 4,50 € par tranche de 2 km entamée au-delà de 2,5 km. En dessous du seuil, la règle vaut 0. La règle peut aussi être multipliée, par exemple par le nombre de colis (src/ExpressionLanguage/PriceRangeExpressionLanguageProvider.php) ;
+   - **par palier** : un prix pour chaque tranche entamée au-delà d'un seuil. Par exemple 4,50 € par tranche de 2 km entamée au-delà de 2,5 km. Jusqu'au seuil inclus, la règle vaut 0. La règle peut aussi être multipliée, par exemple par le nombre de colis (src/ExpressionLanguage/PriceRangeExpressionLanguageProvider.php) ;
    - **par colis** : un prix par colis d'un type donné, avec un prix réduit à partir d'un certain nombre de colis (src/ExpressionLanguage/PricePerPackageExpressionLanguageProvider.php) ;
    - **pourcentage** : une majoration ou une remise appliquée au sous-total déjà calculé par les lignes précédentes (src/Pricing/OnDemandDeliveryProductProcessor.php).
 6. Une **grille de prix (matrice)** n'est qu'un outil de saisie : chaque case devient une règle ordinaire du jeu (src/Entity/Delivery/PricingMatrix.php).
@@ -47,9 +47,9 @@ Si aucune règle ne correspond, la livraison est quand même créée au prix de 
 ## Règles et cas particuliers
 
 **Quand le prix ne peut pas être calculé**
-- Si aucun jeu de règles n'est configuré, la livraison coûte **0** (src/Pricing/PricingManager.php).
-- Si des règles existent mais qu'aucune ne correspond, la livraison est créée quand même, au prix provisoire de **0**. Un incident « prix à revoir » est ouvert sur la collecte pour qu'un régulateur fixe le prix. Si l'incident ne peut pas être créé, l'erreur est seulement notée dans les journaux : la livraison reste à 0 € sans alerte (src/Pricing/PricingManager.php, src/Pricing/PriceReviewIncidents.php).
-- Pour une livraison récurrente, l'écran des récurrences signale celles dont le prix ne se calcule plus. Lors de la création automatique, le même mécanisme s'applique : prix 0 et incident (src/Controller/Utils/StoreTrait.php, src/Service/DeliveryOrderManager.php).
+- Si aucun jeu de règles n'est configuré (ni pour la livraison, ni pour le store), la livraison est créée à **0 €**, avec le libellé « Contactez-nous pour plus de détails ». **Aucun incident n'est ouvert.** Elle peut donc être facturée 0 € sans que personne ne soit alerté : vérifiez que chaque store a un jeu de règles (src/Pricing/PricingManager.php, translations/messages.fr.yml).
+- Si un jeu de règles existe mais qu'aucune règle ne correspond, la livraison est créée quand même, au prix provisoire de **0**. Un incident « prix à revoir » est ouvert sur la collecte pour qu'un régulateur fixe le prix. Si l'incident ne peut pas être créé, l'erreur est seulement notée dans les journaux : la livraison reste à 0 € sans alerte (src/Pricing/PricingManager.php, src/Pricing/PriceReviewIncidents.php).
+- Pour une livraison récurrente, l'écran des récurrences signale celles dont le prix ne se calcule plus. À la création des commandes, le même mécanisme s'applique : prix 0, avec un incident seulement si un jeu de règles existe (src/Controller/Utils/StoreTrait.php, src/Service/DeliveryOrderManager.php).
 - Pour un repas avec frais variables : si le calcul échoue, le logiciel utilise le montant fixe du contrat (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
 
 **Quand le prix est recalculé**
@@ -65,14 +65,22 @@ Si aucune règle ne correspond, la livraison est quand même créée au prix de 
 - Un régulateur peut ajouter ou retirer un montant sur la commande liée à un incident. Le total ne peut pas devenir négatif (src/Action/Incident/IncidentAction.php).
 
 **Promotions sur un repas**
-- Par défaut, une promotion réduit la commission de la coopérative. Une promotion peut être configurée pour ne pas la réduire : la remise est alors supportée par le restaurant (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
+- Une promotion est supportée soit par la coopérative (elle réduit ses frais de plateforme), soit par le restaurant (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
+- Promotion créée depuis la fiche d'un restaurant : le **restaurant** la supporte, sauf si la case « Diminuer les frais de plateforme » est cochée. Elle est décochée par défaut, et seuls les régulateurs et administrateurs la voient (src/Form/Sylius/Promotion/RestaurantPromotionType.php).
+- Avoir, ou autre promotion sans ce réglage : la **coopérative** la supporte (src/Sylius/OrderProcessing/OrderFeeProcessor.php, src/Api/State/CreateCreditNoteProcessor.php).
+
+**Contenants réutilisables**
+- Ils entrent dans le total payé par le client : une consigne par contenant si le restaurant utilise le système de consignes, ou des frais de traitement par commande avec Loopeat, si ces frais sont configurés. Rien n'est ajouté pour une commande multi-restaurants (src/Sylius/OrderProcessing/OrderDepositRefundProcessor.php).
 
 **Pourboire**
 - Pour une commande livrée, le pourboire est compté dans les frais de plateforme, donc gardé par la coopérative. Pour une commande à emporter, il ne l'est pas : il reste dans la part du restaurant (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
 
 > **Non vérifié :** la façon dont la coopérative reverse ensuite le pourboire au coursier n'est pas dans ce code.
 
-> **Non vérifié :** le calcul de la TVA sur les frais et les livraisons (dossier src/Sylius/Taxation/) n'a pas été lu. Les montants de cette page sont ceux que le logiciel manipule, sans détail fiscal.
+**TVA**
+- Repas : chaque produit est taxé selon la catégorie de taxe choisie sur sa fiche ([doc officielle, Products](https://docs.coopcycle.org/en/food-tech/restaurants/product-settings/)).
+- Frais de livraison d'un repas et différences de prix appliquées depuis un incident : taxés au taux « service », ou exonérés si le réglage « Assujetti à la TVA » est désactivé (src/Sylius/OrderProcessing/OrderTaxesProcessor.php, src/Form/SettingsType.php).
+- Stores facturés avec Odoo : seuls les prix hors taxes sont exportés. La TVA est calculée dans Odoo ([doc officielle, Invoicing](https://docs.coopcycle.org/en/admin/invoicing/)).
 
 ## Ce qui dépend de votre coopérative
 
@@ -84,16 +92,15 @@ Si aucune règle ne correspond, la livraison est quand même créée au prix de 
 | Qui paie les frais de paiement en ligne : restaurant (par défaut) ou coopérative | Contrat, réglages avancés | src/Entity/Contract.php, src/Form/ContractType.php |
 | Jeux de règles de prix, leurs règles, matrices et suppléments manuels | Administration | src/Form/PricingRuleSetType.php |
 | Jeu de règles attribué à chaque store | Fiche store (administrateur) | src/Form/StoreType.php |
-| Méthode de facturation : à l'unité ou en pourcentage du montant | Fiche restaurant ou store | src/Form/LocalBusinessType.php |
+| Méthode de facturation : à l'unité ou en pourcentage du montant. Simple indication reprise dans l'export des commandes, sans effet sur les prix | Fiche restaurant ou store | src/Form/LocalBusinessType.php, src/Utils/RestaurantStats.php |
+| Assujetti à la TVA ou non | Réglages (administrateur) | src/Form/SettingsType.php |
 
 Par défaut, un nouveau contrat a tous ses montants et taux à 0, et c'est le restaurant qui paie les frais de paiement en ligne (src/Entity/Contract.php).
-
-> **Non vérifié :** l'usage exact de la « méthode de facturation » au-delà des statistiques et exports n'a pas été vérifié (src/Utils/RestaurantStats.php).
 
 ## Questions fréquentes
 
 **Une livraison est à 0 €, est-ce normal ?**
-Soit le store n'a pas de jeu de règles, soit aucune règle ne correspond. Dans le second cas, un incident « prix à revoir » doit exister. Corrigez le prix depuis la livraison ou l'incident.
+Soit le store n'a pas de jeu de règles : rien ne vous alerte, il faut lui en attribuer un et corriger le prix de la livraison. Soit aucune règle ne correspond : un incident « prix à revoir » doit exister. Corrigez le prix depuis la livraison ou l'incident.
 
 **Le store a modifié sa livraison et le prix a changé, pourquoi ?**
 Chaque modification par le store relance le calcul. Seul un prix saisi à la main par un régulateur reste fixe.
@@ -102,16 +109,17 @@ Chaque modification par le store relance le calcul. Seul un prix saisi à la mai
 Un régulateur peut saisir un prix arbitraire sur la livraison, ou choisir un autre jeu de règles pour cette livraison.
 
 **Qui supporte une promotion sur un repas ?**
-La coopérative, en réduisant sa commission, sauf si la promotion est réglée pour ne pas la réduire.
+Le restaurant, si la promotion a été créée depuis sa fiche sans cocher « Diminuer les frais de plateforme ». La coopérative, si la case est cochée ou s'il s'agit d'un avoir.
 
 **Que paie le client pour une commande à emporter ?**
-Les produits, moins les promotions, plus le pourboire éventuel. Aucun frais de livraison. La commission « à emporter » est prise sur la part du restaurant.
+Les produits, moins les promotions, plus le pourboire et les frais de contenants réutilisables éventuels. Aucun frais de livraison. La commission « à emporter » est prise sur la part du restaurant.
 
 **Le calcul variable d'un contrat repas a échoué, que paie le client ?**
 Le montant fixe du contrat.
 
 ## Sources
 - src/Action/Incident/IncidentAction.php
+- src/Api/State/CreateCreditNoteProcessor.php
 - src/Api/State/DeliveryCreateOrUpdateProcessor.php
 - src/Controller/Utils/StoreTrait.php
 - src/Entity/Contract.php
@@ -127,7 +135,9 @@ Le montant fixe du contrat.
 - src/Form/LocalBusinessType.php
 - src/Form/PricingRuleSetType.php
 - src/Form/RestaurantType.php
+- src/Form/SettingsType.php
 - src/Form/StoreType.php
+- src/Form/Sylius/Promotion/RestaurantPromotionType.php
 - src/MessageHandler/Order/ProcessOrderAfterTaskCancellationHandler.php
 - src/Pricing/OnDemandDeliveryProductProcessor.php
 - src/Pricing/PriceCalculationVisitor.php
@@ -136,6 +146,12 @@ Le montant fixe du contrat.
 - src/Pricing/PricingManager.php
 - src/Service/DeliveryOrderManager.php
 - src/Service/StripeManager.php
+- src/Sylius/OrderProcessing/OrderDepositRefundProcessor.php
 - src/Sylius/OrderProcessing/OrderFeeProcessor.php
+- src/Sylius/OrderProcessing/OrderTaxesProcessor.php
 - src/Utils/RestaurantStats.php
 - translations/messages.fr.yml
+
+Documentation officielle :
+- https://docs.coopcycle.org/en/admin/invoicing/
+- https://docs.coopcycle.org/en/food-tech/restaurants/product-settings/

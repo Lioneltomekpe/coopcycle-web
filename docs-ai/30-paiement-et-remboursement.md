@@ -1,9 +1,9 @@
 # Paiement et remboursement
 
-> Basé sur le commit a55369a68 du 2026-12-22.
+> Basé sur le commit 3b4c78c30 du 2026-12-22.
 
 ## En bref
-Pour un repas payé par carte, la somme est réservée à la commande, puis débitée quand la commande est terminée (remise faite, ou retrait pour l'emporter). En cas d'annulation, rien n'est débité, sauf pour un client non présenté (à emporter). Exception : avec Mercado Pago, certaines cartes sont débitées dès la commande.
+Pour un repas payé par carte, la somme est réservée à la commande, puis débitée quand la commande est terminée (remise faite, ou retrait pour l'emporter). En cas d'annulation, rien n'est débité, sauf pour un client non présenté (à emporter). Exception : avec Mercado Pago, toutes les cartes sont en pratique débitées dès la commande (src/Service/MercadopagoManager.php).
 Un remboursement n'est possible que sur un paiement déjà débité. Seuls les régulateurs et les administrateurs peuvent rembourser.
 
 ## Qui peut faire quoi
@@ -17,7 +17,7 @@ Un remboursement n'est possible que sur un paiement déjà débité. Seuls les r
 ## Comment ça marche
 
 1. **Réservation.** À la validation, chaque moyen de paiement est autorisé dans cet ordre : carte cadeau, puis carte bancaire, puis titres-restaurant. Le paiement en espèces n'est pas traité en ligne (src/MessageHandler/Order/Command/CheckoutHandler.php).
-2. **Échec du paiement.** Si l'un des moyens échoue, ceux déjà réservés sont libérés : carte cadeau recréditée, réservation carte annulée. Le client peut réessayer. Le créneau « dès que possible » retenu est rendu (src/MessageHandler/Order/Command/CheckoutHandler.php).
+2. **Échec du paiement.** Si l'un des moyens échoue, ceux déjà réservés sont libérés : carte cadeau recréditée, réservation carte annulée avec Stripe seulement. Avec Mercado Pago, le logiciel n'annule pas le paiement par carte (src/MessageHandler/Order/Command/CheckoutHandler.php). Le client peut réessayer. Le créneau « dès que possible » retenu est rendu (src/MessageHandler/Order/Command/CheckoutHandler.php).
 3. **Commande gratuite.** Si le total est nul, la commande est validée sans paiement (src/MessageHandler/Order/Command/CheckoutHandler.php).
 4. **Débit.** La réservation carte (et les autres paiements en ligne réservés) est débitée quand la commande passe à « terminée ». Pour une livraison, cela arrive quand le coursier termine la remise. Les paiements en espèces sont alors marqués comme payés. Exception : une carte débitée dès la commande avec Mercado Pago (voir plus bas) (src/MessageHandler/Order/CapturePayment.php, src/MessageHandler/Order/UpdateState.php, src/MessageHandler/Task/PickOrDrop.php).
 5. **Répartition.** Le restaurant reçoit le total moins les frais de plateforme (voir la page Tarification et frais). Le circuit dépend du contrat (src/Service/StripeManager.php) :
@@ -27,14 +27,14 @@ Un remboursement n'est possible que sur un paiement déjà débité. Seuls les r
    - la part payée en **titres-restaurant** ne suit pas ce circuit : le restaurant l'encaisse directement (voir plus bas).
 6. **Reçu.** Quand la commande est terminée, le client reçoit un reçu par e-mail s'il est connu du logiciel (src/MessageHandler/Order/SendEmail.php).
 
-> **Non vérifié :** pour un restaurant sans compte de paiement relié, la manière dont la coopérative lui reverse sa part n'est pas dans ce code.
+**Restaurant sans compte de paiement relié : le logiciel ne lui reverse pas sa part, cela se règle en dehors.** L'argent reste sur le compte de la coopérative, et rien ne le signale sur la commande (src/Service/StripeManager.php, templates/order/item.html.twig). La colonne « Revenu net » de l'export des commandes aide à calculer la somme due (src/Utils/RestaurantStats.php). Exception : pour une commande payée en partie par carte cadeau, le transfert est retenté chaque heure ; il part donc une fois le compte relié (src/Service/GiftCard/GiftCardSettlement.php, src/Scheduler/BaseProvider.php). Recherche faite dans src/ et la doc officielle.
 
 ## Règles et cas particuliers
 
 **Débit**
 - Si le débit échoue au moment où la commande est terminée, l'erreur est seulement notée dans les journaux. Aucune nouvelle tentative n'est prévue. La commande peut donc être terminée, et le paiement affiché « débité », sans que le client l'ait été (src/MessageHandler/Order/CapturePayment.php, src/MessageHandler/Order/UpdateState.php).
-- Le logiciel demande à débiter le montant du paiement enregistré, et seulement s'il reste un montant réservé sur la carte (src/Service/StripeManager.php).
-- Annulation avec le motif « client non présenté » (à emporter seulement) : la carte est débitée et la carte cadeau n'est pas recréditée (src/MessageHandler/Order/CapturePayment.php, src/MessageHandler/Order/ReleaseGiftCardHold.php).
+- Avec Stripe, le logiciel demande à débiter le montant du paiement enregistré, et seulement s'il reste un montant réservé sur la carte (src/Service/StripeManager.php).
+- Annulation avec le motif « client non présenté » (à emporter seulement) : la carte est débitée et la carte cadeau n'est pas recréditée, mais la part Edenred est annulée, comme pour les autres annulations (src/MessageHandler/Order/CapturePayment.php, src/MessageHandler/Order/ReleaseGiftCardHold.php, src/MessageHandler/Order/CancelEdenredTransaction.php).
 - Toute autre annulation : aucun débit, sauf carte déjà débitée avec Mercado Pago. La carte cadeau est recréditée et la part Edenred annulée (src/MessageHandler/Order/ReleaseGiftCardHold.php, src/MessageHandler/Order/CancelEdenredTransaction.php).
 
 - Après une annulation, le logiciel ne libère pas lui-même la somme réservée sur la carte (src/MessageHandler/Order/UpdateState.php, src/MessageHandler/Order/Command/CheckoutHandler.php). Avec Stripe, elle est rendue automatiquement 7 jours après la commande ([doc officielle, Planning](https://docs.coopcycle.org/en/food-tech/restaurants/product-settings/#-planning)). Avec un autre prestataire, la durée dépend de lui ou de la banque.
@@ -43,7 +43,8 @@ Un remboursement n'est possible que sur un paiement déjà débité. Seuls les r
 - Si la carte n'accepte pas le débit différé, le client est **débité immédiatement**, à la commande. Annuler ne suffit alors plus à éviter le débit : il faut rendre l'argent (src/Service/MercadopagoManager.php).
 - Le remboursement Mercado Pago **n'existe pas dans le logiciel** : la demande échoue. Il faut rembourser depuis Mercado Pago directement (src/Payment/Gateway/MercadoPago.php).
 
-> **Non vérifié :** même pour une carte qui accepte le débit différé, la demande envoyée à Mercado Pago semble réclamer un débit immédiat (src/Service/MercadopagoManager.php). À tester avant de compter sur une simple réservation.
+- **Même une carte qui accepte le débit différé est débitée à la commande.** Mercado Pago ne réserve la somme que si on lui demande de ne pas débiter ([doc Mercado Pago](https://www.mercadopago.com.ar/developers/en/docs/checkout-api-payments/payment-management/make-value-reserve)). Or, pour ces cartes, le logiciel demande le débit (src/Service/MercadopagoManager.php). Attendez-vous donc à ce que toute carte Mercado Pago soit débitée dès la commande, même si le logiciel affiche « Autorisé ».
+- Ce n'est pas voulu : la réservation était prévue pour ces cartes ([demande de 2023](https://github.com/coopcycle/coopcycle-web/issues/3701)), et la condition a été inversée lors d'une mise à jour en novembre 2024 ([modification](https://github.com/coopcycle/coopcycle-web/pull/4753)).
 
 **Titres-restaurant**
 - Quatre titres sont gérés : Edenred, Conecs, Swile et Restoflash. Les trois derniers passent par Paygreen (src/Sylius/Payment/MealVoucherPaymentMethods.php, src/Payment/GatewayResolver.php).
@@ -106,7 +107,7 @@ Un remboursement n'est possible que sur un paiement déjà débité. Seuls les r
 Le logiciel ne libère pas la réservation. Avec Stripe, elle est rendue automatiquement 7 jours après la commande. Avec un autre prestataire, la durée dépend de lui ou de la banque. Avec Mercado Pago, vérifiez que la carte n'a pas été réellement débitée.
 
 **Quand le client est-il réellement débité ?**
-Quand la commande passe à « terminée » : remise faite par le coursier, ou retrait marqué pour l'emporter. Avec Mercado Pago, certaines cartes sont débitées dès la commande.
+Quand la commande passe à « terminée » : remise faite par le coursier, ou retrait marqué pour l'emporter. Avec Mercado Pago, toutes les cartes sont en pratique débitées dès la commande (src/Service/MercadopagoManager.php).
 
 **Peut-on rembourser une commande en cours ?**
 Non, le paiement n'a en général pas encore été débité : il faut annuler la commande. Si la carte a été débitée dès la commande (Mercado Pago), remboursez depuis Mercado Pago.
@@ -118,7 +119,7 @@ Par un remboursement partiel du paiement carte, depuis l'incident ou la commande
 Pour une commande avec carte cadeau, « commerçant » reprend la part du restaurant. Dans les autres cas, le choix est seulement enregistré : la coopérative et le restaurant règlent la différence entre eux.
 
 **Une commande est terminée mais le client n'a pas été débité, que s'est-il passé ?**
-Le débit a probablement échoué (réservation expirée par exemple). Le logiciel ne réessaie pas. Il faut le traiter à la main avec le prestataire de paiement.
+Pour une carte, deux causes sont possibles. Soit le prestataire a refusé le débit : l'erreur est notée dans les journaux. Soit, avec Stripe, il ne restait plus rien de réservé, par exemple parce que la réservation avait expiré : rien n'est noté (src/MessageHandler/Order/CapturePayment.php, src/Service/StripeManager.php). Le logiciel ne réessaie pas. Il faut le traiter à la main avec le prestataire de paiement.
 
 **Peut-on offrir un geste commercial sans rembourser ?**
 Oui, avec un avoir utilisable chez le même restaurant. Pour un client sans compte, le code n'est pas nominatif : toute personne qui le connaît peut l'utiliser.
@@ -155,8 +156,10 @@ Oui, avec un avoir utilisable chez le même restaurant. Pour un client sans comp
 - src/Payment/Gateway/GiftCard.php
 - src/Payment/Gateway/MercadoPago.php
 - src/Payment/GatewayResolver.php
+- src/Scheduler/BaseProvider.php
 - src/Serializer/PaymentNormalizer.php
 - src/Service/DeliveryOrderManager.php
+- src/Service/GiftCard/GiftCardSettlement.php
 - src/Service/GiftCard/OrderTransferReversal.php
 - src/Service/MercadopagoManager.php
 - src/Service/OrderManager.php
@@ -164,9 +167,16 @@ Oui, avec un avoir utilisable chez le même restaurant. Pour un client sans comp
 - src/Service/StripeManager.php
 - src/Sylius/OrderProcessing/OrderPaymentProcessor.php
 - src/Sylius/Payment/MealVoucherPaymentMethods.php
+- src/Utils/RestaurantStats.php
+- templates/order/item.html.twig
 - translations/messages.fr.yml
 
 Documentation officielle :
 - https://docs.coopcycle.org/en/admin/invoicing/
 - https://docs.coopcycle.org/en/food-tech/refunds/
 - https://docs.coopcycle.org/en/food-tech/restaurants/product-settings/
+
+Autres sources :
+- https://github.com/coopcycle/coopcycle-web/issues/3701
+- https://github.com/coopcycle/coopcycle-web/pull/4753
+- https://www.mercadopago.com.ar/developers/en/docs/checkout-api-payments/payment-management/make-value-reserve

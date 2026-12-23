@@ -1,6 +1,6 @@
 # Glossaire
 
-> Basé sur le commit a55369a68 du 2026-12-22.
+> Basé sur le commit 3b4c78c30 du 2026-12-22.
 
 ## En bref
 Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages de cette documentation. Quand l'écran utilise un libellé différent, il est indiqué entre guillemets.
@@ -85,7 +85,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Supplément manuel** : ligne de prix ajoutée par un régulateur à partir d'une règle prévue pour cela (src/Pricing/ManualSupplement.php).
 
-**Autorisation / capture** : au moment de la commande, la somme est seulement réservée sur la carte (autorisation). Elle est réellement débitée plus tard (capture) (src/Service/StripeManager.php). Exception : avec Mercado Pago, une carte qui n'accepte pas ce débit différé est débitée dès la commande (src/Service/MercadopagoManager.php).
+**Autorisation / capture** : au moment de la commande, la somme est seulement réservée sur la carte (autorisation). Elle est réellement débitée plus tard (capture) (src/Service/StripeManager.php). Exception : avec Mercado Pago, la carte est en pratique débitée dès la commande, qu'elle accepte ou non le débit différé (src/Service/MercadopagoManager.php).
 
 **Remboursement** : restitution de tout ou partie d'un paiement déjà débité, avec une « partie responsable » : la plateforme ou le commerçant (src/Entity/Refund.php).
 

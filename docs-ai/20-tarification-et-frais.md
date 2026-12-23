@@ -1,6 +1,6 @@
 # Tarification et frais
 
-> Basé sur le commit a55369a68 du 2026-12-22.
+> Basé sur le commit 3b4c78c30 du 2026-12-22.
 
 ## En bref
 Il y a deux systèmes de prix. Pour un **repas**, le contrat du restaurant fixe ce que paie le client pour la livraison et ce que garde la coopérative (commission et autres frais). Pour une **livraison de colis** (store), un jeu de règles calcule le prix.
@@ -28,7 +28,7 @@ Attention : un store **sans jeu de règles** obtient des livraisons à 0 €, **
    - plus les frais de contenants Loopeat, et ceux « En boîte le plat » si le restaurant l'a prévu ainsi.
 
    Le résultat n'est jamais négatif : s'il l'est, il est ramené à 0 (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
-4. Le restaurant reçoit le total payé par le client moins les frais de plateforme (src/Service/StripeManager.php). Voir la page Paiement et remboursement.
+4. Le restaurant reçoit le total payé par le client moins les frais de plateforme. S'il n'a pas de compte de paiement relié, l'argent payé par carte reste sur le compte de la coopérative et sa part se règle en dehors du logiciel, sauf pour une commande payée en partie par carte cadeau (src/Service/StripeManager.php, src/Service/GiftCard/GiftCardSettlement.php). Voir la page Paiement et remboursement.
 
 **Exemple** (valeurs fictives) : produits 30 €, commission 20 %, livraison facturée au restaurant 3 €, pourboire 2 €. Frais de plateforme = 30 × 20 % + 3 + 2 = 11 €.
 
@@ -75,7 +75,7 @@ Attention : un store **sans jeu de règles** obtient des livraisons à 0 €, **
 **Pourboire**
 - Pour une commande livrée, le pourboire est compté dans les frais de plateforme, donc gardé par la coopérative. Pour une commande à emporter, il ne l'est pas : il reste dans la part du restaurant (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
 
-> **Non vérifié :** la façon dont la coopérative reverse ensuite le pourboire au coursier n'est pas dans ce code.
+- **Reversement au coursier : le logiciel ne le fait pas, cela se règle en dehors.** Il fournit seulement le montant, dans la colonne « Pourboire » de l'export des commandes (src/Utils/RestaurantStats.php). L'export de paie n'en tient pas compte (src/Service/Shift/PayrollExporter.php). Recherche faite dans src/, js/app/ et l'application mobile. Certaines coopératives versent chaque pourboire au coursier concerné, d'autres les mettent en commun ([doc officielle, Data analytics](https://docs.coopcycle.org/en/admin/data-analytics/)).
 
 **TVA**
 - Repas : chaque produit est taxé selon la catégorie de taxe choisie sur sa fiche ([doc officielle, Products](https://docs.coopcycle.org/en/food-tech/restaurants/product-settings/)).
@@ -145,6 +145,8 @@ Le montant fixe du contrat.
 - src/Pricing/PriceReviewIncidents.php
 - src/Pricing/PricingManager.php
 - src/Service/DeliveryOrderManager.php
+- src/Service/GiftCard/GiftCardSettlement.php
+- src/Service/Shift/PayrollExporter.php
 - src/Service/StripeManager.php
 - src/Sylius/OrderProcessing/OrderDepositRefundProcessor.php
 - src/Sylius/OrderProcessing/OrderFeeProcessor.php
@@ -155,3 +157,4 @@ Le montant fixe du contrat.
 Documentation officielle :
 - https://docs.coopcycle.org/en/admin/invoicing/
 - https://docs.coopcycle.org/en/food-tech/restaurants/product-settings/
+- https://docs.coopcycle.org/en/admin/data-analytics/

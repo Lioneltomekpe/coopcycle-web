@@ -1,16 +1,16 @@
 # Dispatch et créneaux
 
-> Basé sur le commit a55369a68 du 2026-12-22.
+> Basé sur le commit 3b4c78c30 du 2026-12-22.
 
 ## En bref
-L'affectation des tâches aux coursiers se fait à la main, par les régulateurs. Le logiciel peut ensuite calculer l'ordre des arrêts d'un coursier (optimisation), mais il n'affecte rien tout seul.
+L'affectation des tâches aux coursiers se fait à la main, par les régulateurs, sauf pour un store qui a un « Livreur·euse par défaut » : ses nouvelles livraisons sont affectées automatiquement à ce coursier (src/Entity/Listener/DeliveryListener.php). Le logiciel peut ensuite calculer l'ordre des arrêts d'un coursier (optimisation), mais ce calcul n'affecte aucune tâche (src/Service/RouteOptimizer.php).
 Les créneaux fixent les fenêtres horaires proposées : pour les stores, selon des réglages de délai et de jours ouvrés ; pour les restaurants, selon les horaires, la préparation et le trajet.
 
 ## Qui peut faire quoi
 
 | Rôle | Actions possibles |
 |---|---|
-| Coursier | Voir sa liste de tâches du jour. Prendre une tâche libre. Se désaffecter d'une tâche. Prendre une tâche déjà affectée à un autre seulement en scannant le code du colis (src/Entity/TaskList.php, src/Entity/Task.php, src/Action/Task/AssignTrait.php). |
+| Coursier | Voir sa liste de tâches du jour. Prendre une tâche libre. Se désaffecter d'une tâche. Prendre une tâche déjà affectée à un autre seulement en scannant le code du colis, une fois la collecte faite et avant le début de la remise (src/Entity/TaskList.php, src/Entity/Task.php, src/Action/Task/AssignTrait.php, src/Controller/BarcodeController.php). |
 | Régulateur | Affecter et désaffecter les tâches. Ordonner la liste de chaque coursier. Créer et gérer les tournées. Reprogrammer, annuler, dupliquer des tâches. Déclencher la création des livraisons récurrentes d'une date en ouvrant le dispatch. Régler le délai de dispatch des repas (src/Entity/TaskList.php, src/Entity/Tour.php, src/Entity/Task/RecurrenceRuleGeneration.php, src/Controller/AdminController.php). |
 | Administrateur | Tout ce que fait le régulateur, plus l'**optimisation automatique** d'une liste de tâches. Créer et modifier les créneaux et les attribuer aux stores (src/Entity/TaskList.php, src/Form/TimeSlotType.php). |
 | Store | Choisir un créneau parmi ceux proposés quand il commande une livraison (src/Api/State/DeliveryProcessor.php). |
@@ -20,7 +20,7 @@ Les créneaux fixent les fenêtres horaires proposées : pour les stores, selon 
 
 ### Le dispatch
 1. Les tâches du jour arrivent sur le tableau de dispatch : repas acceptés, livraisons des stores, livraisons récurrentes, imports (js/app/dashboard/).
-2. Le régulateur affecte une tâche à un coursier. En général, **toute la livraison suit** : la collecte et la remise vont au même coursier. C'est le cas quand on fait glisser une livraison sur le tableau, avec le menu « Assigner la livraison/la commande », ou quand un coursier prend une tâche. Avec le menu « Assigner la tâche », seule la tâche choisie est affectée : la collecte et la remise peuvent alors aller à deux coursiers différents (js/app/dashboard/components/context-menus/TasksContextMenu.js, js/app/dashboard/redux/handleDrag.js, src/Action/Task/AssignTrait.php).
+2. Le régulateur affecte une tâche à un coursier, sauf si elle l'a déjà été automatiquement au « Livreur·euse par défaut » du store (src/Entity/Listener/DeliveryListener.php). En général, **toute la livraison suit** : la collecte et la remise vont au même coursier. C'est le cas quand on fait glisser une livraison sur le tableau, avec le menu « Assigner la livraison/la commande », ou quand un coursier prend une tâche. Avec le menu « Assigner la tâche », seule la tâche choisie est affectée : la collecte et la remise peuvent alors aller à deux coursiers différents (js/app/dashboard/components/context-menus/TasksContextMenu.js, js/app/dashboard/redux/handleDrag.js, src/Action/Task/AssignTrait.php).
 3. Le régulateur peut regrouper des tâches dans une tournée enregistrée, puis l'affecter d'un bloc (src/Entity/Tour.php).
 4. L'ordre des arrêts de chaque coursier se règle à la main, ou par optimisation automatique (administrateur seulement) (src/Entity/TaskList.php).
 5. Le coursier voit sa liste du jour dans l'application et réalise ses tâches (voir la page Livraison et incidents).
@@ -37,11 +37,11 @@ Les créneaux fixent les fenêtres horaires proposées : pour les stores, selon 
 ## Règles et cas particuliers
 
 **Affectation**
-- Un coursier ne peut pas prendre une tâche déjà affectée à quelqu'un d'autre, sauf avec le code scanné sur le colis. Un régulateur peut toujours réaffecter (src/Action/Task/AssignTrait.php).
+- Un coursier ne peut pas prendre une tâche déjà affectée à quelqu'un d'autre, sauf avec le code scanné sur le colis : l'application le lui propose une fois la collecte faite, tant que la remise n'est pas démarrée (src/Controller/BarcodeController.php ; coopcycle-app : src/navigation/courier/barcode/Barcode.tsx). Un régulateur peut toujours réaffecter (src/Action/Task/AssignTrait.php).
 - Un coursier ne peut agir que sur les tâches qui lui sont affectées (src/Entity/Task.php).
 - Reprogrammer une tâche (depuis un incident) la **désaffecte** et la remet à « à faire » : il faut la réaffecter (src/MessageHandler/Task/Command/RescheduleHandler.php).
 - Dès qu'une tâche est affectée, le store ne peut plus ni modifier ni annuler sa livraison (src/Api/State/DeliveryCreateOrUpdateProcessor.php, src/Action/Delivery/Cancel.php).
-- Le code lu ne contient aucune affectation automatique (recherche dans src/ et js/app/dashboard/).
+- **Il existe une affectation automatique, par store.** Si la fiche d'un store indique un « Livreur·euse par défaut », chaque nouvelle livraison de ce store lui est affectée dès sa création, sauf les tâches déjà placées dans une tournée (src/Entity/Listener/DeliveryListener.php, src/Form/StoreType.php). Par défaut, ce champ est vide. Conséquence : ce store ne peut ni modifier ni annuler lui-même ces livraisons, sauf si leurs tâches sont désaffectées (src/Entity/Listener/DeliveryListener.php, src/Api/State/DeliveryCreateOrUpdateProcessor.php, src/Action/Delivery/Cancel.php). Aucun autre mécanisme ne choisit un coursier tout seul (recherche dans src/, js/app/dashboard/ et l'application mobile).
 
 **Optimisation**
 - L'optimisation calcule le meilleur ordre pour la liste d'**un** coursier. Les tâches qui n'ont pas pu entrer dans la solution sont retirées de sa liste : le nombre de tâches ainsi laissées de côté est affiché. L'opération peut être annulée (src/Service/RouteOptimizer.php, js/app/dashboard/redux/actions.js).
@@ -105,7 +105,7 @@ Temps de préparation par défaut, selon le total des articles (config/services.
 ## Questions fréquentes
 
 **Le logiciel affecte-t-il les courses tout seul ?**
-Non. Un régulateur affecte. L'optimisation ne fait que réordonner la liste d'un coursier.
+Seulement pour un store qui a un « Livreur·euse par défaut » : chaque nouvelle livraison de ce store est affectée à ce coursier, sauf les tâches déjà placées dans une tournée (src/Entity/Listener/DeliveryListener.php, src/Form/StoreType.php). Dans les autres cas, non. L'optimisation n'affecte aucune tâche : elle réordonne la liste d'un coursier, et peut en retirer les tâches qui n'entrent pas dans la solution (src/Service/RouteOptimizer.php, js/app/dashboard/redux/actions.js).
 
 **Pourquoi des tâches ont disparu de la liste d'un coursier après une optimisation ?**
 Elles ne rentraient pas dans la solution calculée. Elles sont revenues dans les tâches non affectées. On peut annuler l'optimisation.
@@ -114,10 +114,10 @@ Elles ne rentraient pas dans la solution calculée. Elles sont revenues dans les
 Le délai de prévenance se compte depuis la fin de la plage, ou l'heure limite du jour même est passée.
 
 **Pourquoi aucun créneau le samedi ?**
-L'option « jours ouvrés seulement » est probablement activée. Elle est activée par défaut et exclut aussi les jours fériés.
+Trois causes possibles : l'option « jours ouvrés seulement » est activée (c'est le cas par défaut, et elle exclut aussi les jours fériés) ; le créneau n'a pas de plage le samedi ; ou ce samedi est au-delà de l'intervalle, 2 jours par défaut (src/Form/Type/TimeSlotChoiceLoader.php).
 
 **Un coursier peut-il prendre la course d'un collègue ?**
-Seulement en scannant le code du colis. Sinon il faut un régulateur.
+Seulement en scannant le code du colis, une fois la collecte faite et avant le début de la remise. Le scan doit être activé sur son téléphone : il ne l'est pas par défaut (src/Controller/BarcodeController.php ; coopcycle-app : src/navigation/courier/barcode/Barcode.tsx, src/redux/App/reducers.ts). Sinon il faut un régulateur.
 
 **Les restaurants sont débordés de commandes, comment ralentir ?**
 Augmenter le délai de dispatch depuis le tableau des commandes repas : les créneaux proposés aux clients reculent pour tous les restaurants en mode « dès que possible ». Un restaurant peut aussi passer en mode rush.
@@ -142,9 +142,11 @@ Elles sont créées à l'ouverture du tableau de dispatch sur la date de demain.
 - src/Api/State/DeliveryCreateOrUpdateProcessor.php
 - src/Api/State/DeliveryProcessor.php
 - src/Controller/AdminController.php
+- src/Controller/BarcodeController.php
 - src/Controller/Utils/RestaurantTrait.php
 - src/Controller/Utils/StoreTrait.php
 - src/Entity/Delivery.php
+- src/Entity/Listener/DeliveryListener.php
 - src/Entity/Restaurant/PreparationTimeRule.php
 - src/Entity/Store.php
 - src/Entity/Task.php
@@ -155,6 +157,7 @@ Elles sont créées à l'ouverture du tableau de dispatch sur la date de demain.
 - src/Entity/Tour.php
 - src/Form/Restaurant/FulfillmentMethodType.php
 - src/Form/Restaurant/FulfillmentMethodsTrait.php
+- src/Form/StoreType.php
 - src/Form/TimeSlotType.php
 - src/Form/Type/TimeSlotChoice.php
 - src/Form/Type/TimeSlotChoiceLoader.php
@@ -171,6 +174,10 @@ Elles sont créées à l'ouverture du tableau de dispatch sur la date de demain.
 - src/Utils/OrdersRateLimit.php
 - src/Utils/PreparationTimeCalculator.php
 - src/Utils/ShippingDateFilter.php
+
+Application mobile (dépôt coopcycle-app, commit 0de4b8859) :
+- coopcycle-app : src/navigation/courier/barcode/Barcode.tsx
+- coopcycle-app : src/redux/App/reducers.ts
 
 Documentation officielle :
 - https://docs.coopcycle.org/en/app/restaurant/

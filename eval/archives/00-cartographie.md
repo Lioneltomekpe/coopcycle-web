@@ -1,3 +1,5 @@
+Document de travail obsolète, non vérifié : ne pas utiliser comme source.
+
 # CoopCycle — Cartographie produit (étape 1)
 
 > Document généré par lecture du code de `coopcycle-web`. Aucun code modifié. Les chemins sont relatifs à la racine du repo. Les affirmations marquées **(?)** sont déduites, pas vérifiées.

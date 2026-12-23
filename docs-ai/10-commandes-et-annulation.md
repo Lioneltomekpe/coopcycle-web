@@ -4,7 +4,7 @@
 
 ## En bref
 Une commande de repas passe par les statuts nouvelle, acceptée, en préparation, prête, puis terminée. Le restaurant, un régulateur ou un administrateur peut la refuser, l'annuler ou la retarder. Le client ne peut pas annuler lui-même.
-À l'annulation, la carte du client n'est pas débitée, sauf si la commande à emporter est annulée parce que le client ne s'est pas présenté, ou si la carte avait déjà été débitée à la commande (avec Mercado Pago, c'est en pratique le cas de toutes les cartes) (src/MessageHandler/Order/CapturePayment.php, src/Service/MercadopagoManager.php).
+À l'annulation, la carte du client n'est pas débitée, sauf si la commande à emporter est annulée parce que le client ne s'est pas présenté, ou si la carte avait déjà été débitée à la commande (c'est en pratique toujours le cas avec Mercado Pago et Pawapay) (src/MessageHandler/Order/CapturePayment.php, src/Service/MercadopagoManager.php).
 
 ## Qui peut faire quoi
 
@@ -18,13 +18,13 @@ Une commande de repas passe par les statuts nouvelle, acceptée, en préparation
 
 ## Comment ça marche
 
-1. **Panier.** Avant le paiement, le logiciel fait plusieurs contrôles. Le mode choisi (livraison ou à emporter) doit être activé. Le total des produits doit atteindre le minimum de ce mode. Aucun produit du panier ne doit être désactivé. Le créneau choisi ne doit pas être passé ni devenu indisponible. Un panier qui contient par erreur plusieurs lignes de frais de livraison est aussi bloqué (src/Validator/Constraints/OrderValidator.php, src/Validator/Constraints/ShippingTimeRangeValidator.php).
+1. **Panier.** Avant le paiement, le logiciel fait plusieurs contrôles. Le mode choisi (livraison ou à emporter) doit être activé. Le total des produits doit atteindre le minimum de ce mode. Aucun produit du panier ne doit être désactivé. Le créneau choisi ne doit pas être passé ni, en mode « dès que possible », être devenu indisponible. Un panier qui contient par erreur plusieurs lignes de frais de livraison est aussi bloqué (src/Validator/Constraints/OrderValidator.php, src/Validator/Constraints/ShippingTimeRangeValidator.php).
 2. **Paiement.** Si le client a choisi « dès que possible », le premier créneau disponible est réservé avant le paiement. S'il n'en reste aucun, le paiement est refusé. Ce blocage ne s'applique pas à une commande gratuite (total nul), mais l'écran de commande peut signaler plus tôt l'absence de créneau (src/MessageHandler/Order/Command/CheckoutHandler.php, src/Validator/Constraints/ShippingTimeRangeValidator.php). Voir la page Paiement et remboursement.
 3. **Commande nouvelle.** Le client reçoit un e-mail de confirmation. Les restaurateurs reçoivent aussi un e-mail, sauf pour une commande multi-restaurants : ils le reçoivent alors à l'acceptation. L'administrateur reçoit un e-mail si cette notification est activée (src/MessageHandler/Order/SendEmail.php).
 4. **Acceptation.** Le restaurateur ou un régulateur accepte la commande. Elle est acceptée automatiquement si le restaurant a l'option « acceptation automatique » ou s'il est relié à la caisse Zelty. Une commande multi-restaurants n'est jamais acceptée automatiquement (src/MessageHandler/Order/AutoAcceptOrder.php). L'acceptation est bloquée si le stock de contenants réutilisables Loopeat est insuffisant (src/MessageHandler/Order/Command/AcceptOrderHandler.php). Le client reçoit un e-mail (src/MessageHandler/Order/SendEmail.php).
 5. **Création de la livraison.** À l'acceptation, et seulement pour une commande livrée, le logiciel crée une tâche de collecte au restaurant et une tâche de remise chez le client. Rien n'est créé pour une commande à emporter (src/MessageHandler/Order/CreateTasks.php).
 6. **Préparation.** Dans son application, le restaurant peut indiquer « en préparation » puis « prête » (coopcycle-app : src/navigation/restaurant/components/OrderListItem.tsx). Ces étapes sont facultatives : une commande acceptée peut être marquée prête directement (config/packages/winzou_state_machine.yaml).
-7. **Fin.** Pour une commande livrée, elle passe à « terminée » automatiquement quand le coursier termine la tâche de remise. Le paiement est alors débité, sauf avec Mercado Pago, où la carte l'est en pratique dès la commande (src/MessageHandler/Task/PickOrDrop.php, src/MessageHandler/Order/CapturePayment.php, src/Service/MercadopagoManager.php). Pour une commande à emporter, c'est le restaurant ou un régulateur qui la marque terminée.
+7. **Fin.** Pour une commande livrée, elle passe à « terminée » automatiquement quand le coursier termine la tâche de remise. Le paiement est alors débité, sauf avec Mercado Pago ou Pawapay, où la carte l'est en pratique dès la commande (src/MessageHandler/Task/PickOrDrop.php, src/MessageHandler/Order/CapturePayment.php, src/Service/MercadopagoManager.php). Pour une commande à emporter, c'est le restaurant ou un régulateur qui la marque terminée.
 
 ## Règles et cas particuliers
 
@@ -38,11 +38,11 @@ Une commande de repas passe par les statuts nouvelle, acceptée, en préparation
 **Les motifs d'annulation**
 - Quatre motifs sont prévus : demande du client, rupture de stock, coup de feu (« heure de pointe »), client non présenté (src/Sylius/Order/OrderInterface.php).
 - Le motif « client non présenté » n'est accepté que pour une commande **à emporter**. Pour une commande livrée, le logiciel le refuse (src/MessageHandler/Order/Command/CancelOrderHandler.php).
-- **Sur le site, ce motif disparaît tôt.** Le tableau de bord ne le propose que si la commande à emporter est au statut « acceptée ». Dès qu'elle est « en préparation » ou « prête », il ne reste que les autres motifs, avec lesquels le client n'est pas débité. L'application du restaurant, elle, le propose encore : annulez depuis l'application (js/app/foodtech/dashboard/components/ModalContent.js ; coopcycle-app : src/navigation/restaurant/Order.tsx, src/navigation/restaurant/OrderCancel.tsx).
+- **Sur le site, ce motif disparaît tôt.** Le tableau de bord ne le propose que si la commande à emporter est au statut « acceptée ». Dès qu'elle est « en préparation » ou « prête », il ne reste que les autres motifs, avec lesquels aucun débit n'est lancé. L'application du restaurant, elle, le propose encore : annulez depuis l'application (js/app/foodtech/dashboard/components/ModalContent.js ; coopcycle-app : src/navigation/restaurant/Order.tsx, src/navigation/restaurant/OrderCancel.tsx).
 
 **Ce que l'annulation déclenche (cas général : motif autre que « non présenté »)**
 - Toutes les tâches de la livraison sont annulées, même celles déjà terminées ou en échec (src/MessageHandler/Order/CancelTasks.php).
-- Le paiement par carte n'est pas débité. Il passe au statut « annulé » dans le logiciel (src/MessageHandler/Order/UpdateState.php, src/MessageHandler/Order/CapturePayment.php). Exception : une carte débitée dès la commande avec Mercado Pago reste débitée (src/Service/MercadopagoManager.php). Voir la page Paiement et remboursement.
+- Le paiement par carte n'est pas débité. Il passe au statut « annulé » dans le logiciel (src/MessageHandler/Order/UpdateState.php, src/MessageHandler/Order/CapturePayment.php). Exception : un client débité dès la commande (Mercado Pago, Pawapay) reste débité (src/Service/MercadopagoManager.php, src/Controller/PawapayController.php). Voir la page Paiement et remboursement.
 - La part payée avec Edenred est annulée chez Edenred. Pour Conecs, Swile et Restoflash (via Paygreen), rien n'est débité, mais le logiciel n'envoie aucune annulation au prestataire (src/MessageHandler/Order/CancelEdenredTransaction.php, src/Service/PaygreenManager.php).
 - La part payée en carte cadeau est recréditée sur la carte cadeau (src/MessageHandler/Order/ReleaseGiftCardHold.php).
 - Le client reçoit un e-mail d'annulation (src/MessageHandler/Order/SendEmail.php).
@@ -74,10 +74,10 @@ Une commande de repas passe par les statuts nouvelle, acceptée, en préparation
 - La commande revient au statut « acceptée ». Les tâches déjà terminées redeviennent terminées, les autres reviennent à « à faire » (src/MessageHandler/Order/UpdateState.php).
 - Les paiements sont remis au statut « autorisé », mais tous ne pourront pas être débités à la fin. **La part carte cadeau (déjà recréditée) et la part Edenred (déjà annulée) ne le seront pas**, même si elles s'affichent « autorisé » : cette part de la commande n'est payée par personne (src/MessageHandler/Order/UpdateState.php, src/MessageHandler/Order/CancelEdenredTransaction.php, src/Service/GiftCard/GiftCardManager.php).
 
-- **Attention au délai.** Avec Stripe, la somme réservée est rendue au client 7 jours après la commande ([doc officielle, Planning](https://docs.coopcycle.org/en/food-tech/restaurants/product-settings/#-planning)). Restaurer la commande ne crée pas de nouvelle réservation. Passé ce délai, il n'y a plus rien à débiter, et le paiement s'affiche quand même « débité » une fois la commande terminée (src/Service/StripeManager.php, src/MessageHandler/Order/UpdateState.php).
+- **Attention au délai.** Avec Stripe, la somme réservée est rendue au client 7 jours après la commande ([doc officielle, Planning](https://docs.coopcycle.org/en/food-tech/restaurants/product-settings/#-planning)). Restaurer la commande ne crée pas de nouvelle réservation. Passé ce délai, il n'y a plus rien à débiter, et le paiement s'affiche quand même « Terminé » une fois la commande terminée (src/Service/StripeManager.php, src/MessageHandler/Order/UpdateState.php).
 
 **Annulation par les tâches**
-- Si toutes les tâches d'une livraison sont annulées, la commande liée est annulée automatiquement, sauf si elle était déjà annulée ou refusée (src/MessageHandler/Task/Command/CancelHandler.php).
+- Si toutes les tâches d'une livraison sont annulées, la commande liée est annulée automatiquement, sauf si elle était déjà annulée ou refusée. Si la commande est terminée, le logiciel refuse l'annulation de ces tâches (src/MessageHandler/Task/Command/CancelHandler.php, src/Api/State/CancelTasksProcessor.php).
 - Pour une commande de repas, annuler une seule tâche ne modifie ni la commande ni son prix. Le code indique que seule la commande entière est censée être annulée (src/MessageHandler/Order/ProcessOrderAfterTaskCancellationHandler.php).
 
 - Le tableau de dispatch n'empêche pas d'annuler une seule tâche d'un repas : le menu le propose comme pour un colis. Pour arrêter un repas, annulez la commande entière (js/app/dashboard/components/context-menus/TasksContextMenu.js).
@@ -103,13 +103,13 @@ Le logiciel ne prévoit aucune politique d'annulation (délai, frais, nombre d'a
 ## Questions fréquentes
 
 **Un client veut annuler sa commande, comment faire ?**
-Il ne peut pas le faire lui-même. Sur le tableau de bord du site, le restaurant ou un régulateur choisit le motif « demande du client » : en refusant la commande si elle est encore « nouvelle », en l'annulant si elle est déjà acceptée. L'application du restaurant propose ce motif pour annuler une commande acceptée, mais pas pour en refuser une nouvelle (js/app/foodtech/dashboard/components/ModalContent.js ; coopcycle-app : src/navigation/restaurant/OrderRefuse.tsx, src/navigation/restaurant/OrderCancel.tsx). La carte n'est pas débitée, sauf si elle l'a déjà été à la commande : avec Mercado Pago, c'est en pratique le cas de toutes les cartes (src/MessageHandler/Order/CapturePayment.php, src/Service/MercadopagoManager.php).
+Il ne peut pas le faire lui-même. Sur le tableau de bord du site, le restaurant ou un régulateur choisit le motif « demande du client » : en refusant la commande si elle est encore « nouvelle », en l'annulant si elle est déjà acceptée. L'application du restaurant propose ce motif pour annuler une commande acceptée, mais pas pour en refuser une nouvelle (js/app/foodtech/dashboard/components/ModalContent.js ; coopcycle-app : src/navigation/restaurant/OrderRefuse.tsx, src/navigation/restaurant/OrderCancel.tsx). La carte n'est pas débitée, sauf si elle l'a déjà été à la commande : avec Mercado Pago ou Pawapay, c'est en pratique le cas de toutes les cartes (src/MessageHandler/Order/CapturePayment.php, src/Service/MercadopagoManager.php).
 
 **Le client n'est pas venu chercher sa commande à emporter. Est-il débité ?**
 Oui, si vous annulez avec le motif « client non présenté » : la carte, Conecs, Swile et Restoflash sont débités, et la carte cadeau n'est pas recréditée. Seule la part Edenred est annulée (src/MessageHandler/Order/CapturePayment.php, src/MessageHandler/Order/ReleaseGiftCardHold.php, src/MessageHandler/Order/CancelEdenredTransaction.php). Si le site ne propose plus ce motif, passez par l'application du restaurant. Il n'existe pas pour une commande livrée.
 
 **Le client était absent à la livraison. Peut-on le facturer ?**
-Pas avec le motif « non présenté », réservé à l'emporter. Tout dépend de ce que fait le coursier quand il signale l'incident dans l'application (voir la page Livraison et incidents). S'il coche « Valider la tâche », la remise et la commande passent à « terminée », et la carte est débitée comme pour une remise réussie (coopcycle-app : src/navigation/task/components/SubmitButton.tsx ; src/MessageHandler/Task/PickOrDrop.php, src/MessageHandler/Order/CapturePayment.php). S'il ne la coche pas, la commande n'est pas terminée et la carte n'est pas débitée, sauf avec Mercado Pago, où elle l'est en pratique dès la commande (src/MessageHandler/Task/PickOrDrop.php, src/MessageHandler/Order/CapturePayment.php, src/Service/MercadopagoManager.php).
+Pas avec le motif « non présenté », réservé à l'emporter. Tout dépend de ce que fait le coursier quand il signale l'incident dans l'application (voir la page Livraison et incidents). S'il coche « Valider la tâche », la remise et la commande passent à « terminée », et la carte est débitée comme pour une remise réussie (coopcycle-app : src/navigation/task/components/SubmitButton.tsx ; src/MessageHandler/Task/PickOrDrop.php, src/MessageHandler/Order/CapturePayment.php). S'il ne la coche pas, la commande n'est pas terminée et la carte n'est pas débitée, sauf avec Mercado Pago ou Pawapay, où elle l'est en pratique dès la commande (src/MessageHandler/Task/PickOrDrop.php, src/MessageHandler/Order/CapturePayment.php, src/Service/MercadopagoManager.php).
 
 **Peut-on annuler une commande déjà livrée ?**
 Non. Il faut passer par un remboursement, depuis un incident sur la livraison (voir la page Paiement et remboursement).
@@ -121,7 +121,7 @@ Oui, si la commande avait été acceptée avant l'annulation : utilisez « resta
 Rien d'automatique. Il n'existe aucun délai d'expiration, et aucune tâche planifiée ne traite les commandes en attente (src/Scheduler/BaseProvider.php). La commande reste « nouvelle » jusqu'à ce que quelqu'un agisse.
 
 **Le restaurant est débordé, que faire ?**
-Pour une commande déjà acceptée : la retarder (le client est prévenu par e-mail), ou l'annuler avec le motif « coup de feu ». Pour une commande encore « nouvelle » : la refuser avec ce motif. Pour ralentir les commandes suivantes, voir la page Dispatch et créneaux.
+Pour une commande déjà acceptée : la retarder (le client est prévenu par e-mail), ou l'annuler avec le motif « Heure de pointe » (dans l'application : « Je suis en plein rush »). Pour une commande encore « nouvelle » : la refuser avec ce motif. Pour ralentir les commandes suivantes, voir la page Dispatch et créneaux.
 
 ## Sources
 - config/packages/winzou_state_machine.yaml
@@ -130,7 +130,9 @@ Pour une commande déjà acceptée : la retarder (le client est prévenu par e-m
 - js/app/order/details/Timeline.js
 - src/Action/Delivery/Cancel.php
 - src/Action/Order/Delay.php
+- src/Api/State/CancelTasksProcessor.php
 - src/Api/State/DeliveryCreateOrUpdateProcessor.php
+- src/Controller/PawapayController.php
 - src/Domain/Order/Workflow/Guard.php
 - src/Entity/Listener/DeliveryListener.php
 - src/Entity/Sylius/Order.php

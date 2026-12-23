@@ -4,7 +4,7 @@
 
 ## En bref
 Il y a deux systèmes de prix. Pour un **repas**, le contrat du restaurant fixe ce que paie le client pour la livraison et ce que garde la coopérative (commission et autres frais). Pour une **livraison de colis** (store), un jeu de règles calcule le prix.
-Attention : un store **sans jeu de règles** obtient des livraisons à 0 €, **sans aucune alerte**. S'il a un jeu de règles mais qu'aucune règle ne correspond, le prix est aussi 0 €, mais un incident « Prix à vérifier » est ouvert. Dans les deux cas, ce 0 € ne se corrige jamais tout seul.
+Attention : pour un store **sans jeu de règles**, une livraison est créée à 0 € **sans incident**, sauf si un régulateur choisit un jeu de règles ou saisit un prix. S'il a un jeu de règles mais qu'aucune règle ne correspond, le prix est aussi 0 €, mais un incident « Prix à vérifier » est ouvert. Dans les deux cas, ce 0 € ne se corrige jamais tout seul.
 
 ## Qui peut faire quoi
 
@@ -28,7 +28,7 @@ Attention : un store **sans jeu de règles** obtient des livraisons à 0 €, **
    - plus les frais de contenants Loopeat, et ceux « En boîte le plat » si le restaurant l'a prévu ainsi.
 
    Le résultat n'est jamais négatif : s'il l'est, il est ramené à 0 (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
-4. Le restaurant reçoit le total payé par le client moins les frais de plateforme. Avec Stripe, il faut aussi retirer les frais de paiement en ligne si le contrat dit que le restaurant les paie, ce qui est le choix par défaut (src/Service/StripeManager.php, src/Entity/Contract.php). Exception : pour une commande payée en titres-restaurant, le restaurant encaisse directement et la coopérative lui facture ses frais à part (src/Sylius/Payment/MealVoucherPaymentMethods.php).
+4. Le restaurant reçoit le total payé par le client moins les frais de plateforme. Avec Stripe, il faut aussi retirer les frais de paiement en ligne si le contrat dit que le restaurant les paie, ce qui est le choix par défaut (src/Service/StripeManager.php, src/Entity/Contract.php). Exception : la part payée en titre-restaurant est encaissée directement par le restaurant, et la coopérative lui facture ses frais à part. Pour le complément par carte, voir la page Paiement et remboursement (src/Sylius/Payment/MealVoucherPaymentMethods.php).
 
    Le circuit de l'argent selon le prestataire, et le cas d'un restaurant sans compte de paiement relié, sont décrits dans la page Paiement et remboursement.
 
@@ -53,8 +53,8 @@ Attention : un store **sans jeu de règles** obtient des livraisons à 0 €, **
 ## Règles et cas particuliers
 
 **Quand le prix ne peut pas être calculé**
-- Si aucun jeu de règles n'est configuré (ni pour la livraison, ni pour le store), la livraison est créée à **0 €**, avec le libellé « Contactez-nous pour plus de détails ». **Aucun incident n'est ouvert.** Elle peut donc être facturée 0 € sans que personne ne soit alerté : vérifiez que chaque store a un jeu de règles (src/Pricing/PricingManager.php, translations/messages.fr.yml).
-- Si un jeu de règles existe mais qu'aucune règle ne correspond, la livraison est créée quand même, au prix provisoire de **0**. Un incident « Prix à vérifier » est ouvert sur la collecte pour qu'un régulateur fixe le prix. Si l'incident ne peut pas être créé, l'erreur est seulement notée dans les journaux : la livraison reste à 0 € sans alerte (src/Pricing/PricingManager.php, src/Pricing/PriceReviewIncidents.php).
+- Si aucun jeu de règles n'est configuré (ni pour la livraison, ni pour le store), la livraison est créée à **0 €**, avec le libellé « Contactez-nous pour plus de détails ». **Aucun incident n'est ouvert.** Le formulaire de livraison affiche « Le prix n'a pas pu être calculé », et la fiche du store signale qu'il n'a pas de tarification. Une livraison créée sans ce formulaire (API, import, récurrence) n'affiche rien et peut être facturée 0 € : vérifiez que chaque store a un jeu de règles (src/Pricing/PricingManager.php, translations/messages.fr.yml, js/app/components/delivery-form/components/order/OrderOnCheckout.tsx, templates/store/form/_partials/settings.html.twig).
+- Si un jeu de règles existe mais qu'aucune règle ne correspond, la livraison est créée quand même, au prix provisoire de **0**. Un incident « Prix à vérifier » est ouvert sur la collecte pour qu'un régulateur fixe le prix. Si l'incident ne peut pas être créé, l'erreur est seulement notée dans les journaux : la livraison reste à 0 € sans incident (src/Pricing/PricingManager.php, src/Pricing/PriceReviewIncidents.php).
 - **Ce prix provisoire de 0 € n'est jamais recalculé tout seul.** Dans les deux cas ci-dessus, le logiciel l'enregistre comme un prix saisi à la main. Il reste donc à 0 € quand le store modifie la livraison, quand une tâche est annulée ou quand une adresse est corrigée, même si le store a reçu un jeu de règles entre-temps (src/Pricing/PricingManager.php, src/Entity/Sylius/Order.php, src/Api/State/DeliveryCreateOrUpdateProcessor.php).
 - Pour le corriger, un régulateur ouvre la livraison. Il choisit « Appliquer le nouveau prix » (proposé quand les règles donnent maintenant un autre prix), ou une autre tarification, ou il saisit un prix (js/app/components/delivery-form/components/order/OrderEditing.tsx, js/app/components/delivery-form/components/order/PriceAdjustments.tsx). Il peut aussi appliquer une différence de prix depuis un incident (voir plus bas).
 - **Livraison récurrente** : elle peut avoir son propre prix fixe ou son propre jeu de règles, utilisé à la place de celui du store. Sinon, les règles ci-dessus s'appliquent à chaque commande créée (src/Service/DeliveryOrderManager.php). L'écran des récurrences ne signale que celles où aucune règle ne correspond. Il ne signale pas celles d'un store sans jeu de règles, dont les commandes seront créées à 0 € (src/Controller/Utils/StoreTrait.php).
@@ -62,7 +62,7 @@ Attention : un store **sans jeu de règles** obtient des livraisons à 0 €, **
 
 **Quand le prix est recalculé**
 - Quand un store modifie sa livraison, le prix est recalculé. Les suppléments ajoutés par un régulateur sont conservés (src/Api/State/DeliveryCreateOrUpdateProcessor.php).
-- Quand un régulateur modifie une livraison, le prix ne change que s'il le demande : changement de jeu de règles, demande de recalcul, prix arbitraire ou changement de suppléments. Sinon l'ancien prix est gardé (src/Api/State/DeliveryCreateOrUpdateProcessor.php).
+- Quand un régulateur modifie une livraison, le prix ne change que s'il le demande : changement de jeu de règles, demande de recalcul, prix arbitraire ou changement de suppléments. Sinon l'ancien prix est gardé. Saisir un prix efface le jeu de règles choisi pour cette livraison (src/Api/State/DeliveryCreateOrUpdateProcessor.php).
 - Quand un régulateur annule une tâche, ou corrige une adresse depuis un incident, le trajet et le prix sont recalculés. Cela ne s'applique pas aux commandes de repas (src/MessageHandler/Order/ProcessOrderAfterTaskCancellationHandler.php, src/Action/Incident/IncidentAction.php).
 - Dans tous ces cas, deux prix ne bougent pas d'eux-mêmes : un prix saisi à la main, et le prix provisoire de 0 € (src/Entity/Sylius/Order.php). Une exception : accepter une suggestion de modification depuis un incident force le recalcul et remplace ces deux prix (src/Action/Incident/IncidentAction.php).
 - Les tâches annulées ne comptent plus dans le calcul (src/Pricing/PriceCalculationVisitor.php).
@@ -110,7 +110,7 @@ Par défaut, un nouveau contrat a tous ses montants et taux à 0, et c'est le re
 ## Questions fréquentes
 
 **Une livraison est à 0 €, est-ce normal ?**
-Soit le store n'a pas de jeu de règles : rien ne vous alerte. Soit aucune règle ne correspond : un incident « Prix à vérifier » doit exister. Dans les deux cas, corriger les règles ne suffit pas : les livraisons déjà créées restent à 0 €. Un régulateur doit corriger le prix de chacune, depuis la livraison ou depuis un incident.
+Soit le store n'a pas de jeu de règles : aucun incident n'est créé. Soit aucune règle ne correspond : un incident « Prix à vérifier » doit exister. Dans les deux cas, corriger les règles ne suffit pas : les livraisons déjà créées restent à 0 €. Un régulateur doit corriger le prix de chacune, depuis la livraison ou depuis un incident.
 
 **Le store a modifié sa livraison et le prix a changé, pourquoi ?**
 Le logiciel a recalculé le prix avec les règles, d'après la livraison modifiée. Deux prix ne changent pas : un prix saisi à la main par un régulateur, et le prix provisoire de 0 €.
@@ -131,6 +131,7 @@ Le montant fixe du contrat.
 - .env.dist
 - js/app/admin/incidents/ux-react-controllers/Incident/ActionBox.tsx
 - js/app/components/delivery-form/components/order/OrderEditing.tsx
+- js/app/components/delivery-form/components/order/OrderOnCheckout.tsx
 - js/app/components/delivery-form/components/order/PriceAdjustments.tsx
 - js/app/delivery/pricing/components/RulePickerLine/RulePickerTypeSelect.js
 - src/Action/Incident/IncidentAction.php
@@ -169,6 +170,7 @@ Le montant fixe du contrat.
 - src/Sylius/OrderProcessing/OrderTaxesProcessor.php
 - src/Sylius/Payment/MealVoucherPaymentMethods.php
 - src/Utils/RestaurantStats.php
+- templates/store/form/_partials/settings.html.twig
 - translations/messages.fr.yml
 
 Documentation officielle :

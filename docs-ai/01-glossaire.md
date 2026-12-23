@@ -27,7 +27,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Panier** : commande pas encore validée ni payée (config/packages/winzou_state_machine.yaml).
 
-**Statuts d'une commande** : panier, nouvelle, acceptée, en préparation, prête, terminée, refusée, annulée. À l'écran, « terminée » s'affiche « Livrée » dans l'application et le suivi, « Réalisée » dans les listes et pages de commande du site (config/packages/winzou_state_machine.yaml, js/app/i18n/locales/fr.json, translations/messages.fr.yml).
+**Statuts d'une commande** : panier, nouvelle, acceptée, en préparation, prête, terminée, refusée, annulée. À l'écran, une commande terminée s'affiche « Réalisée » dans les listes et pages de commande du site, « Livrée » sur le tableau de bord du restaurant et dans la facturation, « Terminée » dans l'application (config/packages/winzou_state_machine.yaml, js/app/i18n/locales/fr.json, translations/messages.fr.yml).
 
 **Livraison à domicile / À emporter** : les deux modes de retrait d'une commande de repas. « À emporter » signifie que le client vient chercher sa commande au restaurant : aucun coursier n'intervient (src/Validator/Constraints/OrderValidator.php).
 
@@ -37,7 +37,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Restauration d'une commande** : remise en route d'une commande annulée. Possible seulement si elle avait été acceptée avant d'être annulée (src/Domain/Order/Workflow/Guard.php).
 
-**Mode rush (« coup de feu »)** : état d'un restaurant débordé, qui allonge son temps de préparation selon ses règles. Il s'arrête tout seul chaque nuit (src/Entity/LocalBusiness.php, src/Utils/PreparationTimeCalculator.php, src/MessageHandler/ResetRushModeHandler.php).
+**Mode rush** : état d'un restaurant débordé, qui allonge son temps de préparation selon ses règles. Il s'arrête tout seul chaque nuit (src/Entity/LocalBusiness.php, src/Utils/PreparationTimeCalculator.php, src/MessageHandler/ResetRushModeHandler.php).
 
 **Commande multi-restaurants (hub)** : commande qui regroupe les produits de plusieurs restaurants d'un même lieu (src/Entity/Sylius/Order.php).
 
@@ -49,7 +49,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Statuts d'une tâche** : à faire, en cours, terminée, échouée, annulée (config/packages/workflow.yaml).
 
-**Créneau (time slot)** : fenêtre horaire proposée pour une livraison, par exemple 10h-12h, avec ses règles de délai. Ces créneaux, réglés par un administrateur, servent aux stores et aux formulaires publics de livraison (src/Entity/TimeSlot.php, src/Entity/DeliveryForm.php). Pour un repas, le mot désigne autre chose : des plages calculées à partir des horaires du restaurant. Voir la page Dispatch et créneaux (src/Utils/OrderTimeHelper.php).
+**Créneau (time slot)** : ensemble de plages horaires proposées pour une livraison, par exemple 10h-12h et 14h-16h, avec ses règles de délai. À l'écran : « Tranche horaire ». Ces créneaux, réglés par un administrateur, servent aux stores et aux formulaires publics de livraison (src/Entity/TimeSlot.php, src/Entity/DeliveryForm.php). Pour un repas, le mot désigne autre chose : des plages calculées à partir des horaires du restaurant. Voir la page Dispatch et créneaux (src/Utils/OrderTimeHelper.php).
 
 **Délai de prévenance** : temps minimum entre la commande et la fin d'un créneau pour que ce créneau reste proposé (src/Form/Type/TimeSlotChoice.php).
 
@@ -79,15 +79,15 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Frais de plateforme** : part totale que la coopérative garde sur une commande de repas. Elle additionne la **commission** (un pourcentage des produits), le montant de livraison facturé au restaurant, le pourboire (commande livrée seulement) et certains frais de contenants réutilisables. Certaines promotions la réduisent. Elle ne descend jamais sous 0 (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
 
-**Jeu de règles de prix** : liste de règles qui calcule un prix (distance, poids, colis, zone, horaire…). Il sert aux livraisons de colis des stores, aux formulaires publics de livraison et aux contrats de restaurants à montant variable. Un store sans jeu de règles obtient des livraisons à 0 €, sans aucune alerte, et ce 0 € n'est jamais recalculé tout seul (src/Entity/Delivery/PricingRuleSet.php, src/Entity/DeliveryForm.php, src/Entity/Contract.php, src/Pricing/PricingManager.php).
+**Jeu de règles de prix** : liste de règles qui calcule un prix (distance, poids, colis, zone, horaire…). Il sert aux livraisons de colis des stores, aux formulaires publics de livraison et aux contrats de restaurants à montant variable. Pour un store sans jeu de règles, une livraison est créée à 0 € sans incident, sauf si un régulateur choisit un jeu de règles ou saisit un prix. Ce 0 € n'est jamais recalculé tout seul (src/Entity/Delivery/PricingRuleSet.php, src/Entity/DeliveryForm.php, src/Entity/Contract.php, src/Pricing/PricingManager.php).
 
 **Prix arbitraire** : prix saisi à la main par un régulateur, qui remplace le calcul (src/Entity/Sylius/ArbitraryPrice.php).
 
 **Supplément manuel** : ligne de prix ajoutée par un régulateur à partir d'une règle prévue pour cela (src/Pricing/ManualSupplement.php).
 
-**Autorisation / capture** : au moment de la commande, la somme est seulement réservée sur la carte (autorisation). Elle est réellement débitée plus tard (capture) (src/Service/StripeManager.php). Exception : avec Mercado Pago, la carte est en pratique débitée dès la commande, qu'elle accepte ou non le débit différé (src/Service/MercadopagoManager.php).
+**Autorisation / capture** : au moment de la commande, la somme est seulement réservée sur la carte (autorisation). Elle est réellement débitée plus tard (capture) (src/Service/StripeManager.php). Exception : avec Mercado Pago ou Pawapay, la carte est en pratique débitée dès la commande, qu'elle accepte ou non le débit différé (src/Service/MercadopagoManager.php, src/Controller/PawapayController.php).
 
-**Remboursement** : restitution de tout ou partie d'un paiement déjà débité, faite depuis un incident, avec une « partie responsable » : « Marchand » ou « Plateforme » (src/Entity/Refund.php, js/app/admin/incidents/ux-react-controllers/Incident/ActionBox/Refund.tsx).
+**Remboursement** : restitution de tout ou partie d'un paiement déjà débité, faite depuis un incident si le moyen de paiement le permet, avec une « partie responsable » : « Marchand » ou « Plateforme » (src/Entity/Refund.php, js/app/admin/incidents/ux-react-controllers/Incident/ActionBox/Refund.tsx).
 
 **Avoir** : code promotionnel utilisable chez le même restaurant. Pour un client qui a un compte, il est réservé à ce client et utilisable une fois. Pour un client sans compte, il n'est réservé à personne : chaque client qui connaît le code peut l'utiliser une fois (src/Api/State/CreateCreditNoteProcessor.php).
 
@@ -113,6 +113,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 - src/Api/State/CreateCreditNoteProcessor.php
 - src/Controller/EmbedController.php
 - src/Controller/OrderController.php
+- src/Controller/PawapayController.php
 - src/Domain/Order/Workflow/Guard.php
 - src/Entity/Contract.php
 - src/Entity/Delivery.php

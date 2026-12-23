@@ -3,7 +3,7 @@
 > Basé sur le commit 3b4c78c30 du 2026-12-22.
 
 ## En bref
-Pour un repas payé par carte, la somme est réservée à la commande, puis débitée quand la commande est terminée (remise faite, ou retrait pour l'emporter). En cas d'annulation, rien n'est débité, sauf pour un client non présenté (à emporter). Exception : avec Mercado Pago, toutes les cartes sont en pratique débitées dès la commande (src/Service/MercadopagoManager.php).
+Pour un repas payé par carte, la somme est réservée à la commande, puis débitée quand la commande est terminée (remise faite, ou retrait pour l'emporter). En cas d'annulation, rien n'est débité, sauf pour un client non présenté (à emporter). Exception : avec Mercado Pago et Pawapay (Ghana), le client est en pratique débité dès la commande (src/Service/MercadopagoManager.php, src/Controller/PawapayController.php).
 Un remboursement se fait depuis un incident, par un régulateur ou un administrateur, sur un paiement déjà débité. Certains moyens de paiement et certaines commandes ne se remboursent pas dans le logiciel (voir « Rembourser »).
 
 ## Qui peut faire quoi
@@ -19,7 +19,7 @@ Un remboursement se fait depuis un incident, par un régulateur ou un administra
 1. **Réservation.** À la validation, chaque moyen de paiement est autorisé dans cet ordre : carte cadeau, puis carte bancaire, puis titres-restaurant. Le paiement en espèces n'est pas traité en ligne (src/MessageHandler/Order/Command/CheckoutHandler.php).
 2. **Échec du paiement.** Si l'un des moyens échoue, ceux déjà réservés sont libérés : carte cadeau recréditée, réservation carte annulée avec Stripe seulement. Avec Mercado Pago, le logiciel n'annule pas le paiement par carte (src/MessageHandler/Order/Command/CheckoutHandler.php). Le client peut réessayer. Le créneau « dès que possible » retenu est rendu (src/MessageHandler/Order/Command/CheckoutHandler.php).
 3. **Commande gratuite.** Si le total est nul, la commande est validée sans paiement (src/MessageHandler/Order/Command/CheckoutHandler.php).
-4. **Débit.** La réservation carte (et les autres paiements en ligne réservés) est débitée quand la commande passe à « terminée ». Pour une livraison, cela arrive quand le coursier termine la remise. Pour un repas, le paiement en espèces est alors marqué comme payé. Pour une livraison de store, il reste « en attente ». Exception : une carte débitée dès la commande avec Mercado Pago (voir plus bas) (src/MessageHandler/Order/CapturePayment.php, src/MessageHandler/Order/UpdateState.php, src/MessageHandler/Task/PickOrDrop.php).
+4. **Débit.** La réservation carte (et les autres paiements en ligne réservés) est débitée quand la commande passe à « terminée ». Pour une livraison, cela arrive quand le coursier termine la remise. Pour un repas, le paiement en espèces est alors marqué comme payé. Pour une livraison de store, il reste au statut « Nouveau ». Exception : une carte débitée dès la commande avec Mercado Pago ou Pawapay (voir plus bas) (src/MessageHandler/Order/CapturePayment.php, src/MessageHandler/Order/UpdateState.php, src/MessageHandler/Task/PickOrDrop.php).
 5. **Répartition.** Le restaurant reçoit le total moins les frais de plateforme (voir la page Tarification et frais). Le circuit dépend du prestataire, et le contrat ne joue qu'avec Stripe :
    - **Stripe, le restaurant paie les frais** de paiement en ligne (réglage par défaut) : le paiement arrive sur le compte du restaurant et la coopérative prélève ses frais de plateforme au passage. Les frais de paiement réduisent donc aussi la part du restaurant (src/Service/StripeManager.php) ;
    - **Stripe, la coopérative paie les frais** : le paiement arrive sur le compte de la coopérative, qui transfère au restaurant le total moins les frais de plateforme (src/Service/StripeManager.php) ;
@@ -29,15 +29,15 @@ Un remboursement se fait depuis un incident, par un régulateur ou un administra
    - **commande payée avec un titre-restaurant** : aucun frais de plateforme n'est prélevé, ni sur le titre, ni sur le complément par carte (voir « Titres-restaurant »).
 6. **Reçu.** Quand la commande est terminée, le client reçoit un reçu par e-mail s'il est connu du logiciel (src/MessageHandler/Order/SendEmail.php).
 
-**Restaurant sans compte de paiement relié : le logiciel ne lui reverse pas sa part, cela se règle en dehors.** L'argent reste sur le compte de la coopérative, et rien ne le signale sur la commande (src/Service/StripeManager.php, templates/order/item.html.twig). La colonne « Revenu net » de l'export des commandes aide à calculer la somme due. Attention : elle retire les frais de paiement même quand c'est la coopérative qui les paie (sauf avec Paygreen). Dans ce cas, elle affiche moins que la somme due (src/Utils/RestaurantStats.php, src/Entity/Sylius/OrderView.php). Exception : pour une commande payée avec une carte cadeau, le transfert est retenté chaque heure ; il part donc une fois le compte relié (src/Service/GiftCard/GiftCardSettlement.php, src/Scheduler/BaseProvider.php). Recherche faite dans src/ et la doc officielle.
+**Restaurant sans compte de paiement relié : le logiciel ne lui reverse pas sa part, cela se règle en dehors.** Par défaut, un restaurant sans compte Stripe relié ne peut pas être activé. Ce cas concerne donc surtout les installations qui n'exigent pas ce compte, et Mercado Pago, qui ne l'exige pas par défaut (src/Validator/Constraints/IsActivableRestaurantValidator.php, .env.dist). L'argent reste alors sur le compte de la coopérative, et rien ne le signale sur la commande (src/Service/StripeManager.php, src/Service/MercadopagoManager.php, templates/order/item.html.twig). La colonne « Revenu net » de l'export des commandes aide à calculer la somme due. Attention : elle retire les frais de paiement même quand c'est la coopérative qui les paie (sauf avec Paygreen). Dans ce cas, elle affiche moins que la somme due (src/Utils/RestaurantStats.php, src/Entity/Sylius/OrderView.php). Exception : pour une commande payée avec une carte cadeau, le transfert est retenté chaque heure ; il part donc une fois le compte relié (src/Service/GiftCard/GiftCardSettlement.php, src/Scheduler/BaseProvider.php). Recherche faite dans src/ et la doc officielle.
 
 ## Règles et cas particuliers
 
 **Débit**
-- Si le débit échoue au moment où la commande est terminée, l'erreur est seulement notée dans les journaux. Aucune nouvelle tentative n'est prévue. La commande peut donc être terminée, et le paiement affiché « débité », sans que le client l'ait été (src/MessageHandler/Order/CapturePayment.php, src/MessageHandler/Order/UpdateState.php).
+- Si le débit échoue au moment où la commande est terminée, l'erreur est seulement notée dans les journaux. Aucune nouvelle tentative n'est prévue. La commande peut donc être terminée, et le paiement affiché « Terminé », sans que le client l'ait été (src/MessageHandler/Order/CapturePayment.php, src/MessageHandler/Order/UpdateState.php).
 - Avec Stripe, le logiciel demande à débiter le montant du paiement enregistré, et seulement s'il reste un montant réservé sur la carte (src/Service/StripeManager.php).
 - Annulation avec le motif « client non présenté » (à emporter seulement) : la carte, Conecs, Swile et Restoflash sont débités au moment de l'annulation, et la carte cadeau n'est pas recréditée. Seule la part Edenred est annulée, comme pour les autres annulations. Voir la page Commandes et annulation (src/MessageHandler/Order/CapturePayment.php, src/MessageHandler/Order/ReleaseGiftCardHold.php, src/MessageHandler/Order/CancelEdenredTransaction.php).
-- Toute autre annulation : aucun débit, sauf carte déjà débitée avec Mercado Pago. La carte cadeau est recréditée et la part Edenred annulée (src/MessageHandler/Order/ReleaseGiftCardHold.php, src/MessageHandler/Order/CancelEdenredTransaction.php).
+- Toute autre annulation : aucun débit, sauf si le client a déjà été débité à la commande (Mercado Pago, Pawapay). La carte cadeau est recréditée et la part Edenred annulée (src/MessageHandler/Order/ReleaseGiftCardHold.php, src/MessageHandler/Order/CancelEdenredTransaction.php).
 
 - Après une annulation, le logiciel ne libère pas lui-même la somme réservée sur la carte (src/MessageHandler/Order/UpdateState.php, src/MessageHandler/Order/Command/CheckoutHandler.php). Avec Stripe, elle est rendue automatiquement 7 jours après la commande ([doc officielle, Planning](https://docs.coopcycle.org/en/food-tech/restaurants/product-settings/#-planning)). Avec un autre prestataire, la durée dépend de lui ou de la banque.
 
@@ -59,8 +59,8 @@ Un remboursement se fait depuis un incident, par un régulateur ou un administra
 - Commande multi-restaurants : le transfert part au moment du débit. **Un restaurant sans compte relié est ignoré, sans alerte ni nouvelle tentative** : sa part est à régler en dehors du logiciel (src/Service/StripeManager.php, src/Controller/StripeController.php).
 
 **Livraisons de colis (stores)**
-- Une livraison commandée par un store n'est pas payée en ligne par défaut. Ses paiements restent « en attente » et le code les décrit comme « facturés plus tard ». Ils ne peuvent donc pas être remboursés depuis le logiciel (src/Controller/Utils/IncidentTrait.php, src/MessageHandler/Task/PickOrDrop.php).
-- Un store peut payer en espèces à la livraison si l'installation l'autorise pour tous, ou si l'option est activée pour ce store. Le logiciel ne note pas que l'argent a été reçu : ce paiement reste lui aussi « en attente » (src/Service/DeliveryOrderManager.php, src/MessageHandler/Task/PickOrDrop.php).
+- Une livraison commandée par un store n'est pas payée en ligne par défaut. Ses paiements restent au statut « Nouveau » et le code les décrit comme « facturés plus tard ». Ils ne peuvent donc pas être remboursés depuis le logiciel (src/Controller/Utils/IncidentTrait.php, src/MessageHandler/Task/PickOrDrop.php).
+- Un store peut payer en espèces à la livraison si l'installation l'autorise pour tous, ou si l'option est activée pour ce store. Le logiciel ne note pas que l'argent a été reçu : ce paiement reste lui aussi au statut « Nouveau » (src/Service/DeliveryOrderManager.php, src/MessageHandler/Task/PickOrDrop.php).
 
 - La facture se fait hors du logiciel. Un administrateur ouvre la page « Facturation », choisit la période, actualise, vérifie les prix, puis télécharge un fichier standard ou au format Odoo. **Seules les commandes « terminées » y figurent**, sauf celles dont toutes les tâches sont annulées. Le format Odoo laisse aussi de côté celles où il ne reste rien à facturer, par exemple un repas dont les frais ont déjà été prélevés (src/Api/State/InvoiceLineItemStateFilter.php, src/Api/State/InvoiceLineItemsProvider.php, js/app/admin/invoicing/components/ExportModalContent.tsx).
 - Vers Odoo, seuls les prix hors taxes comptent. Évitez de changer un prix après l'export : la facture et l'historique ne correspondraient plus ([doc officielle, Invoicing](https://docs.coopcycle.org/en/admin/invoicing/)).
@@ -71,13 +71,14 @@ Un remboursement se fait depuis un incident, par un régulateur ou un administra
 
 **Rembourser**
 - Seul un paiement déjà débité peut être remboursé. Une commande en cours s'annule, elle ne se rembourse pas (src/MessageHandler/Order/Command/RefundHandler.php, src/Controller/Utils/IncidentTrait.php).
-- **On rembourse depuis un incident ouvert, et de nulle part ailleurs.** Sur la page de la commande, le bouton affiche seulement « Pour rembourser, créez d'abord un incident » (js/app/admin/incidents/ux-react-controllers/Incident/ActionBox.tsx, templates/order/_partials/payments.html.twig).
+- **À l'écran, on rembourse depuis un incident ouvert, et de nulle part ailleurs.** Sur la page de la commande, le bouton affiche seulement « Pour rembourser, créez d'abord un incident » (js/app/admin/incidents/ux-react-controllers/Incident/ActionBox.tsx, templates/order/_partials/payments.html.twig).
 - On choisit un paiement, puis un montant. L'écran propose ce qui n'est pas encore remboursé : gardez-le pour tout rendre, ou baissez-le pour un remboursement partiel. Si la commande a plusieurs paiements, remboursez-les un par un : le bouton « Rembourser la totalité » est toujours grisé (js/app/admin/incidents/ux-react-controllers/Incident/ActionBox/Refund.tsx).
 - **Partie responsable : l'écran présélectionne « Marchand », pas « Plateforme ».** Vérifiez ce choix avant de valider. Pour une commande avec carte cadeau, laisser « Marchand » reprend de l'argent au restaurant (voir « Qui supporte le remboursement »). L'écran ne permet pas d'ajouter un commentaire (js/app/admin/incidents/ux-react-controllers/Incident/ActionBox/Refund.tsx).
 
-**Ce qui ne se rembourse pas dans le logiciel** (il faut passer par le prestataire de paiement, ou rendre l'argent directement)
+**Ce qui ne se rembourse pas depuis les écrans du logiciel** (il faut passer par le prestataire de paiement, ou rendre l'argent directement)
 - **Edenred, et tout paiement passé par Paygreen** (carte, Conecs, Swile, Restoflash) : le bouton du paiement est grisé (src/Serializer/PaymentNormalizer.php, js/app/admin/incidents/ux-react-controllers/Incident/ActionBox/Refund.tsx).
 - **Mercado Pago** : la demande échoue (src/Payment/Gateway/MercadoPago.php).
+- **Pawapay** : la demande ne peut pas aboutir, le logiciel l'envoie à un autre prestataire (src/Payment/Gateway.php).
 - **Espèces** : le logiciel envoie la demande au prestataire de cartes, qui n'a rien encaissé (src/Payment/Gateway.php).
 - **Commande annulée** : le remboursement n'est pas proposé, même si le client a été débité (client non présenté) (js/app/admin/incidents/ux-react-controllers/Incident/ActionBox.tsx).
 - **Commande à emporter** : un incident est toujours rattaché à une tâche, et une commande à emporter n'en a pas. L'écran de remboursement est donc inaccessible (src/Entity/Incident/Incident.php, src/MessageHandler/Order/CreateTasks.php, templates/order/_partials/navbar.html.twig).
@@ -87,7 +88,7 @@ Un remboursement se fait depuis un incident, par un régulateur ou un administra
 - Le remboursement garde la **partie responsable** choisie : « Marchand » ou « Plateforme » (src/Entity/Refund.php, src/Service/OrderManager.php).
 
 **Qui supporte le remboursement**
-- Pour une commande payée en partie par carte cadeau (la coopérative a elle-même transféré l'argent au restaurant) :
+- Pour une commande payée en tout ou en partie par carte cadeau (la coopérative a elle-même transféré l'argent au restaurant) :
   - partie responsable « Marchand » : la coopérative reprend au restaurant une part du transfert, proportionnelle au montant remboursé ;
   - partie responsable « Plateforme » : le restaurant garde son argent et la coopérative supporte la perte (src/Service/GiftCard/OrderTransferReversal.php).
 - Pour une commande classique payée avec Stripe, sans carte cadeau, l'argent part du compte qui a encaissé (src/Service/StripeManager.php) :
@@ -97,11 +98,11 @@ Un remboursement se fait depuis un incident, par un régulateur ou un administra
 - **Écart avec la doc officielle :** elle dit que l'argent part toujours du compte Stripe du restaurant ([Refunds](https://docs.coopcycle.org/en/food-tech/refunds/)). Dans le logiciel, cela dépend du contrat, comme indiqué ci-dessus.
 
 **Après un remboursement**
-- Le statut du paiement **reste « débité »** : il ne passe pas à « remboursé », même pour un remboursement total (src/MessageHandler/Order/Command/RefundHandler.php). Pour savoir si une commande a été remboursée, regardez le « montant remboursé » sur la commande, ou Statistiques → Remboursements ([doc officielle, Refunds](https://docs.coopcycle.org/en/food-tech/refunds/)).
+- Le statut du paiement **reste « Terminé »** : il ne passe pas à « Remboursé », même pour un remboursement total (src/MessageHandler/Order/Command/RefundHandler.php). Pour savoir si une commande a été remboursée, regardez le « montant remboursé » sur la commande, ou Statistiques → Remboursements ([doc officielle, Refunds](https://docs.coopcycle.org/en/food-tech/refunds/)).
 
 **Avoirs**
 - Depuis l'incident d'un repas dont la commande n'est pas annulée, un régulateur peut créer un avoir : un code promotionnel d'un montant fixe, utilisable chez le même restaurant (src/Api/State/CreateCreditNoteProcessor.php, js/app/admin/incidents/ux-react-controllers/Incident/ActionBox.tsx).
-- Pour une commande terminée, y compris à emporter, un administrateur peut aussi le créer depuis la page de la commande, menu « Plus » (templates/order/_partials/navbar.html.twig, src/Controller/AdminController.php).
+- Pour une commande terminée, y compris à emporter, un administrateur peut aussi le créer depuis la page de la commande, menu « Plus ». Vérifiez le client et le restaurant avant de valider : d'après le code, le formulaire est prérempli avec ceux d'une autre commande. L'écran conseille de passer plutôt par un incident (templates/order/_partials/navbar.html.twig, src/Controller/AdminController.php).
 - La coopérative le supporte jusqu'au montant de ses frais de plateforme, le restaurant au-delà. Voir la page Tarification et frais (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
 - Client **avec compte** : le code est réservé à ce client, une seule fois.
 - Client **sans compte** : le code est créé, mais n'est réservé à personne. N'importe quel client qui le connaît peut l'utiliser une fois, sans limite au total ni date d'expiration. Ne le diffusez pas (src/Api/State/CreateCreditNoteProcessor.php).
@@ -123,13 +124,13 @@ Un remboursement se fait depuis un incident, par un régulateur ou un administra
 Le logiciel ne libère pas la réservation. Avec Stripe, elle est rendue automatiquement 7 jours après la commande. Avec un autre prestataire, la durée dépend de lui ou de la banque. Avec Mercado Pago, vérifiez que la carte n'a pas été réellement débitée.
 
 **Quand le client est-il réellement débité ?**
-Quand la commande passe à « terminée » : remise faite par le coursier, ou retrait marqué pour l'emporter. Pour une commande à emporter annulée avec le motif « client non présenté », il est débité au moment de l'annulation. Avec Mercado Pago, toutes les cartes sont en pratique débitées dès la commande (src/Service/MercadopagoManager.php).
+Quand la commande passe à « terminée » : remise faite par le coursier, ou retrait marqué pour l'emporter. Pour une commande à emporter annulée avec le motif « client non présenté », il est débité au moment de l'annulation. Avec Mercado Pago et Pawapay, il est en pratique débité dès la commande (src/Service/MercadopagoManager.php, src/Controller/PawapayController.php).
 
 **Peut-on rembourser une commande en cours ?**
 Non, le paiement n'a en général pas encore été débité : il faut annuler la commande. Si la carte a été débitée dès la commande (Mercado Pago), remboursez depuis Mercado Pago.
 
 **Comment rembourser seulement un plat manquant ?**
-Depuis un incident sur la livraison, par un remboursement partiel du paiement par carte. Ce n'est pas possible dans le logiciel pour une commande à emporter, pour les titres-restaurant, ni avec Paygreen ou Mercado Pago : passez alors par le prestataire de paiement, ou faites un avoir.
+Depuis un incident sur la livraison, par un remboursement partiel du paiement par carte. Ce n'est pas possible à l'écran pour une commande à emporter, pour les titres-restaurant, ni avec Paygreen, Mercado Pago ou Pawapay : passez alors par le prestataire de paiement, ou faites un avoir.
 
 **Que change le choix « Marchand » ou « Plateforme » ?**
 Pour une commande avec carte cadeau, « Marchand » reprend au restaurant une part proportionnelle au remboursement. Dans les autres cas, le choix est seulement enregistré : la coopérative et le restaurant règlent la différence entre eux.
@@ -141,6 +142,7 @@ Pour une carte, deux causes sont possibles. Soit le prestataire a refusé le dé
 Oui, avec un avoir utilisable chez le même restaurant. Pour un client sans compte, le code n'est pas nominatif : toute personne qui le connaît peut l'utiliser.
 
 ## Sources
+- .env.dist
 - config/packages/winzou_state_machine.yaml
 - config/services.yaml
 - config/services/forms.yml
@@ -153,6 +155,7 @@ Oui, avec un avoir utilisable chez le même restaurant. Pour un client sans comp
 - src/Api/State/InvoiceLineItemsProvider.php
 - src/Api/State/OrderRefundProcessor.php
 - src/Controller/AdminController.php
+- src/Controller/PawapayController.php
 - src/Controller/StripeController.php
 - src/Controller/Utils/IncidentTrait.php
 - src/Controller/Utils/RestaurantTrait.php
@@ -193,6 +196,7 @@ Oui, avec un avoir utilisable chez le même restaurant. Pour un client sans comp
 - src/Sylius/OrderProcessing/OrderPaymentProcessor.php
 - src/Sylius/Payment/MealVoucherPaymentMethods.php
 - src/Utils/RestaurantStats.php
+- src/Validator/Constraints/IsActivableRestaurantValidator.php
 - templates/order/_partials/navbar.html.twig
 - templates/order/_partials/payments.html.twig
 - templates/order/item.html.twig

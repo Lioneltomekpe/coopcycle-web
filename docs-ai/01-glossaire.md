@@ -7,7 +7,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 ## Les acteurs
 
-**Client** : personne qui commande un repas ou une livraison. Il commande avec un compte. Commander en invité, sans compte, n'est possible que si la coopérative l'active (réglage « Autoriser à commander sans créer de compte »). Ce réglage n'est pas proposé quand le paiement en espèces est activé pour toute l'installation (src/Form/SettingsType.php, src/Controller/OrderController.php).
+**Client** : personne qui commande un repas ou une livraison. Il commande avec un compte. Commander en invité, sans compte, n'est possible que si la coopérative l'active (réglage « Autoriser à commander sans créer de compte »). Ce réglage n'est pas proposé quand le paiement en espèces est activé pour toute l'installation. Il ne concerne pas la commande intégrée à un autre site ni le formulaire public de livraison : eux n'exigent jamais de compte (src/Form/SettingsType.php, src/Controller/OrderController.php, src/Controller/EmbedController.php).
 
 **Restaurant (ou commerce)** : établissement qui vend des produits via la plateforme. Il a une carte, des horaires, un contrat avec la coopérative (src/Entity/LocalBusiness.php).
 
@@ -27,7 +27,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Panier** : commande pas encore validée ni payée (config/packages/winzou_state_machine.yaml).
 
-**Statuts d'une commande** : panier, nouvelle, acceptée, en préparation, prête, terminée (« livrée »), refusée, annulée (config/packages/winzou_state_machine.yaml).
+**Statuts d'une commande** : panier, nouvelle, acceptée, en préparation, prête, terminée, refusée, annulée. À l'écran, « terminée » s'affiche « Livrée » dans l'application et le suivi, « Réalisée » dans les listes et pages de commande du site (config/packages/winzou_state_machine.yaml, js/app/i18n/locales/fr.json, translations/messages.fr.yml).
 
 **Livraison à domicile / À emporter** : les deux modes de retrait d'une commande de repas. « À emporter » signifie que le client vient chercher sa commande au restaurant : aucun coursier n'intervient (src/Validator/Constraints/OrderValidator.php).
 
@@ -37,7 +37,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Restauration d'une commande** : remise en route d'une commande annulée. Possible seulement si elle avait été acceptée avant d'être annulée (src/Domain/Order/Workflow/Guard.php).
 
-**Mode rush (« coup de feu »)** : état d'un restaurant débordé, qui allonge son temps de préparation selon ses règles (src/Entity/LocalBusiness.php, src/Utils/PreparationTimeCalculator.php).
+**Mode rush (« coup de feu »)** : état d'un restaurant débordé, qui allonge son temps de préparation selon ses règles. Il s'arrête tout seul chaque nuit (src/Entity/LocalBusiness.php, src/Utils/PreparationTimeCalculator.php, src/MessageHandler/ResetRushModeHandler.php).
 
 **Commande multi-restaurants (hub)** : commande qui regroupe les produits de plusieurs restaurants d'un même lieu (src/Entity/Sylius/Order.php).
 
@@ -49,15 +49,15 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Statuts d'une tâche** : à faire, en cours, terminée, échouée, annulée (config/packages/workflow.yaml).
 
-**Créneau (time slot)** : fenêtre horaire proposée pour une livraison, par exemple 10h-12h, avec ses règles de délai. Les créneaux servent aux stores et aux formulaires publics de livraison (src/Entity/TimeSlot.php, src/Entity/DeliveryForm.php).
+**Créneau (time slot)** : fenêtre horaire proposée pour une livraison, par exemple 10h-12h, avec ses règles de délai. Ces créneaux, réglés par un administrateur, servent aux stores et aux formulaires publics de livraison (src/Entity/TimeSlot.php, src/Entity/DeliveryForm.php). Pour un repas, le mot désigne autre chose : des plages calculées à partir des horaires du restaurant. Voir la page Dispatch et créneaux (src/Utils/OrderTimeHelper.php).
 
 **Délai de prévenance** : temps minimum entre la commande et la fin d'un créneau pour que ce créneau reste proposé (src/Form/Type/TimeSlotChoice.php).
 
 **Livraison récurrente** : livraison programmée pour se répéter (par exemple tous les lundis). Les commandes d'une date sont créées quand un régulateur ouvre le tableau de dispatch sur cette date (aujourd'hui ou plus tard). Une récurrence peut être mise en pause, ou limitée par une date de début et de fin (js/app/dashboard/components/RightPanel.js, src/Entity/Task/RecurrenceRule.php).
 
-**Motif d'échec** : raison choisie quand une tâche ne peut pas être réalisée (client absent, adresse incorrecte, colis endommagé…). La liste par défaut peut être remplacée par une liste propre à un store ou à un restaurant. Le logiciel pose lui-même deux motifs : « adresse à vérifier » et « prix à revoir » (src/Action/Task/FailureReasons.php, src/Resources/config/failure_reasons.yml).
+**Motif d'échec** : raison choisie **en signalant un incident** (client absent, adresse incorrecte, colis endommagé…). Malgré son nom, il n'est pas demandé quand on déclare une tâche en échec. La liste par défaut peut être remplacée par une liste propre à un store ou à un restaurant. Le logiciel pose lui-même deux motifs : « Adresse à vérifier » et « Prix à vérifier » (src/Action/Task/FailureReasons.php, src/Form/TaskCompleteType.php, src/Resources/config/failure_reasons.yml).
 
-**Incident** : signalement d'un problème sur une tâche, ouvert jusqu'à ce qu'un régulateur le traite et le ferme. Un incident fermé peut être rouvert. Le logiciel en crée lui-même dans deux cas : aucune règle de prix ne correspond, ou l'adresse reçue d'un transporteur est introuvable (src/Entity/Incident/Incident.php, src/Pricing/PriceReviewIncidents.php, src/Transporter/ImportFromPoint.php).
+**Incident** : signalement d'un problème sur une tâche, ouvert jusqu'à ce qu'un régulateur le traite et le ferme. Un incident fermé peut être rouvert. Le logiciel en crée lui-même dans deux cas : aucune règle de prix ne correspond, ou l'adresse reçue d'un transporteur est introuvable ou trop éloignée (src/Entity/Incident/Incident.php, src/Pricing/PriceReviewIncidents.php, src/Transporter/ImportFromPoint.php).
 
 **Géorepérage (geofencing)** : détection de l'arrivée du coursier à moins de 300 m du point de remise (src/Entity/Task.php).
 
@@ -79,7 +79,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Frais de plateforme** : part totale que la coopérative garde sur une commande de repas. Elle additionne la **commission** (un pourcentage des produits), le montant de livraison facturé au restaurant, le pourboire (commande livrée seulement) et certains frais de contenants réutilisables. Certaines promotions la réduisent. Elle ne descend jamais sous 0 (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
 
-**Jeu de règles de prix** : liste de règles qui calcule un prix (distance, poids, colis, zone, horaire…). Il sert aux livraisons de colis des stores, aux formulaires publics de livraison et aux contrats de restaurants à montant variable. Un store sans jeu de règles obtient des livraisons à 0 €, sans aucune alerte (src/Entity/Delivery/PricingRuleSet.php, src/Entity/DeliveryForm.php, src/Entity/Contract.php, src/Pricing/PricingManager.php).
+**Jeu de règles de prix** : liste de règles qui calcule un prix (distance, poids, colis, zone, horaire…). Il sert aux livraisons de colis des stores, aux formulaires publics de livraison et aux contrats de restaurants à montant variable. Un store sans jeu de règles obtient des livraisons à 0 €, sans aucune alerte, et ce 0 € n'est jamais recalculé tout seul (src/Entity/Delivery/PricingRuleSet.php, src/Entity/DeliveryForm.php, src/Entity/Contract.php, src/Pricing/PricingManager.php).
 
 **Prix arbitraire** : prix saisi à la main par un régulateur, qui remplace le calcul (src/Entity/Sylius/ArbitraryPrice.php).
 
@@ -87,7 +87,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Autorisation / capture** : au moment de la commande, la somme est seulement réservée sur la carte (autorisation). Elle est réellement débitée plus tard (capture) (src/Service/StripeManager.php). Exception : avec Mercado Pago, la carte est en pratique débitée dès la commande, qu'elle accepte ou non le débit différé (src/Service/MercadopagoManager.php).
 
-**Remboursement** : restitution de tout ou partie d'un paiement déjà débité, avec une « partie responsable » : la plateforme ou le commerçant (src/Entity/Refund.php).
+**Remboursement** : restitution de tout ou partie d'un paiement déjà débité, faite depuis un incident, avec une « partie responsable » : « Marchand » ou « Plateforme » (src/Entity/Refund.php, js/app/admin/incidents/ux-react-controllers/Incident/ActionBox/Refund.tsx).
 
 **Avoir** : code promotionnel utilisable chez le même restaurant. Pour un client qui a un compte, il est réservé à ce client et utilisable une fois. Pour un client sans compte, il n'est réservé à personne : chaque client qui connaît le code peut l'utiliser une fois (src/Api/State/CreateCreditNoteProcessor.php).
 
@@ -104,11 +104,14 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 - config/packages/security.yaml
 - config/packages/winzou_state_machine.yaml
 - config/packages/workflow.yaml
+- js/app/admin/incidents/ux-react-controllers/Incident/ActionBox/Refund.tsx
 - js/app/dashboard/components/RightPanel.js
 - js/app/dashboard/components/context-menus/TasksContextMenu.js
+- js/app/i18n/locales/fr.json
 - src/Action/Task/AssignTrait.php
 - src/Action/Task/FailureReasons.php
 - src/Api/State/CreateCreditNoteProcessor.php
+- src/Controller/EmbedController.php
 - src/Controller/OrderController.php
 - src/Domain/Order/Workflow/Guard.php
 - src/Entity/Contract.php
@@ -129,7 +132,9 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 - src/Form/Checkout/CheckoutPaymentType.php
 - src/Form/ContractType.php
 - src/Form/SettingsType.php
+- src/Form/TaskCompleteType.php
 - src/Form/Type/TimeSlotChoice.php
+- src/MessageHandler/ResetRushModeHandler.php
 - src/Payment/Gateway/Edenred.php
 - src/Payment/Gateway/GiftCard.php
 - src/Payment/GatewayResolver.php
@@ -147,5 +152,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 - src/Sylius/OrderProcessing/OrderPaymentProcessor.php
 - src/Sylius/Payment/MealVoucherPaymentMethods.php
 - src/Transporter/ImportFromPoint.php
+- src/Utils/OrderTimeHelper.php
 - src/Utils/PreparationTimeCalculator.php
 - src/Validator/Constraints/OrderValidator.php
+- translations/messages.fr.yml

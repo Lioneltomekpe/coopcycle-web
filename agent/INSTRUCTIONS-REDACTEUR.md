@@ -21,5 +21,6 @@
 - Les cas d'échec et les questions d'argent (qui est débité, quand, combien) sont prioritaires sur le parcours normal.
 - Ne jamais deviner. Si un point n'est pas vérifiable dans le code, l'écrire dans un encadré « Non vérifié : … ».
 - Vérifier que chaque règle est complète : préciser dans quels cas elle s'applique et dans quels cas elle ne s'applique pas (ex. une règle valable seulement pour la vente à emporter).
+- Pour chaque action d'un utilisateur, vérifier trois niveaux : ce que le serveur autorise, ce que l'écran du site propose, ce que l'application propose. Décrire ce que l'utilisateur peut réellement faire.
 - Une page fait 2 à 5 pages au maximum.
 - Ne jamais utiliser eval/archives/ comme source.

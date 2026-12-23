@@ -98,7 +98,7 @@ Chaque point a été vérifié dans le code avant d'être appliqué. Résultat :
 | 30. Carte cadeau et titre-restaurant non cumulables | 30 | Oui | Confirmé dans le code. | src/Sylius/OrderProcessing/OrderPaymentProcessor.php |
 | 30. Paygreen choisi par restaurant | 30 | Oui | Confirmé dans le code. | src/Payment/GatewayResolver.php ; src/Form/RestaurantType.php |
 | 40. Un coursier peut fermer un incident | aucune | **Non** | Vrai par l'API seulement : aucun écran du site ni de l'application ne le lui propose. Omis (règle 4). « Voir et suivre les incidents » est retiré de la ligne Coursier pour la même raison. | src/Entity/Incident/Incident.php ; src/Security/IncidentVoter.php |
-| 40. Coursier : démarrer, terminer… | 40 | Oui, avec la phrase imposée | Phrase de la partie 3 reprise telle quelle. **Rien n'est dit dans la page** sur la page du site qui ne vérifie pas l'affectation. | src/Entity/Task.php |
+| 40. Coursier : démarrer, terminer… | 40 | Oui, avec la phrase imposée | Phrase imposée reprise telle quelle. | src/Entity/Task.php |
 | 40. Prendre une tâche libre | 40 | Oui | Confirmé : seulement en scannant un colis. Même chose pour se désaffecter. | src/Controller/BarcodeController.php ; coopcycle-app : src/navigation/courier/barcode/Barcode.tsx |
 | 40. Tâche d'une tournée non affectée automatiquement | 40 | Oui | Confirmé dans le code. | src/Entity/Listener/DeliveryListener.php |
 | 40. Destinataire du SMS | 40 | Oui | Confirmé dans le code. | src/MessageHandler/Task/SendSms.php |

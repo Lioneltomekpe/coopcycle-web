@@ -3,7 +3,7 @@
 > Basé sur le commit 3b4c78c30 du 2026-12-22.
 
 ## En bref
-L'affectation des tâches aux coursiers se fait à la main, par les régulateurs, avec quatre exceptions : un import de tâches (mais pas de livraisons) peut indiquer le coursier (src/Spreadsheet/TaskSpreadsheetParser.php), un logiciel relié par l'API aussi (src/Api/State/DeliveryProcessor.php), les nouvelles livraisons d'un store qui a un « Livreur·euse par défaut » lui sont affectées automatiquement (src/Entity/Listener/DeliveryListener.php), et un coursier peut prendre une livraison libre en scannant un colis (src/Controller/BarcodeController.php). Le logiciel peut ensuite calculer l'ordre des arrêts d'un coursier (optimisation), mais ce calcul n'affecte aucune tâche (src/Service/RouteOptimizer.php).
+L'affectation des tâches aux coursiers se fait à la main, par les régulateurs, avec quatre exceptions : un import peut indiquer le coursier (import de tâches) ou une tournée déjà affectée à un coursier (import de livraisons) (src/Spreadsheet/TaskSpreadsheetParser.php, src/Spreadsheet/DeliverySpreadsheetParser.php), un logiciel relié par l'API aussi (src/Api/State/DeliveryProcessor.php), les nouvelles livraisons d'un store qui a un « Livreur·euse par défaut » lui sont affectées automatiquement (src/Entity/Listener/DeliveryListener.php), et un coursier peut prendre une livraison libre en scannant un colis (src/Controller/BarcodeController.php). Le logiciel peut ensuite calculer l'ordre des arrêts d'un coursier (optimisation), mais ce calcul n'affecte aucune tâche (src/Service/RouteOptimizer.php).
 Les créneaux fixent les fenêtres horaires proposées : pour les stores, selon des réglages de délai et de jours ouvrés ; pour les restaurants, selon les horaires et, en mode « dès que possible », la préparation et le trajet.
 
 ## Qui peut faire quoi
@@ -81,7 +81,7 @@ Les créneaux fixent les fenêtres horaires proposées : pour les stores, selon 
 - Le **délai de dispatch** est un réglage global posé par un régulateur depuis le tableau des commandes repas. Il repousse les heures de collecte possibles de tous les restaurants en mode « dès que possible ». Il ne retire aucun des créneaux proposés par ceux à créneaux fixes (src/Controller/AdminController.php, src/Utils/ShippingDateFilter.php, src/Utils/OrderTimeHelper.php).
 - Le temps de préparation dépend de règles qui peuvent tenir compte du montant de la commande et du mode rush du restaurant. Pour une commande multi-restaurants, c'est le plus long qui compte (src/Utils/PreparationTimeCalculator.php).
 - Le **mode rush** s'active depuis le tableau de bord du restaurant ou son application, et s'arrête tout seul chaque nuit à minuit. Il ne change rien si le restaurant a ses propres règles de préparation sans cas « rush » (js/app/foodtech/dashboard/components/Dashboard.js, src/Scheduler/BaseProvider.php, src/MessageHandler/ResetRushModeHandler.php, src/Utils/PreparationTimeCalculator.php ; coopcycle-app : src/navigation/restaurant/Settings.tsx).
-- Si le client a choisi « dès que possible » et qu'aucune plage n'est disponible au moment du paiement, le paiement échoue et la commande n'est pas passée. **Mais l'argent peut déjà être bloqué ou pris, et le logiciel ne le rend pas.** Avec Stripe ou Paygreen, la somme peut rester réservée. Avec Pawapay, ou Mercado Pago dans l'application, le client est déjà débité : remboursez-le chez le prestataire. À cette dernière étape, une commande gratuite passe quand même. Voir la page Commandes et annulation (src/MessageHandler/Order/Command/CheckoutHandler.php, src/Controller/StripeController.php, src/Controller/PaygreenController.php, src/Controller/PawapayController.php, src/Action/Order/Pay.php).
+- Si le client a choisi « dès que possible » et qu'aucune plage n'est disponible au moment du paiement, le paiement échoue et la commande n'est pas passée. **Mais l'argent peut déjà être bloqué ou pris, et le logiciel ne le rend pas.** Avec Stripe, ou Paygreen dans l'application, la somme peut rester réservée. Avec Pawapay, ou Mercado Pago dans l'application, le client est déjà débité : remboursez-le chez le prestataire. **Non vérifié :** avec Paygreen sur le site, ce refus ne s'applique pas. On ne sait pas, sans test, si la commande est enregistrée : vérifiez la commande et le paiement. À cette dernière étape, une commande gratuite passe quand même. Voir la page Commandes et annulation (src/MessageHandler/Order/Command/CheckoutHandler.php, src/Controller/StripeController.php, src/Controller/PaygreenController.php, src/Controller/PawapayController.php, src/Action/Order/Pay.php).
 
 ## Ce qui dépend de votre coopérative
 
@@ -109,7 +109,7 @@ Temps de préparation par défaut, selon le total des articles (config/services.
 ## Questions fréquentes
 
 **Le logiciel affecte-t-il les courses tout seul ?**
-Seulement pour un store qui a un « Livreur·euse par défaut » : chaque nouvelle livraison de ce store est affectée à ce coursier, sauf les tâches déjà placées dans une tournée (src/Entity/Listener/DeliveryListener.php, src/Form/StoreType.php). Dans les autres cas, non : le choix du coursier vient d'une personne ou d'un autre logiciel. C'est le régulateur qui affecte, ou le coursier qui scanne un colis, ou bien le coursier est indiqué dans un import de tâches ou par un logiciel relié par l'API. L'optimisation n'affecte aucune tâche : elle réordonne la liste d'un coursier, et peut en retirer les tâches qui n'entrent pas dans la solution (src/Service/RouteOptimizer.php, js/app/dashboard/redux/actions.js).
+Seulement pour un store qui a un « Livreur·euse par défaut » : chaque nouvelle livraison de ce store est affectée à ce coursier, sauf les tâches déjà placées dans une tournée (src/Entity/Listener/DeliveryListener.php, src/Form/StoreType.php). Dans les autres cas, non : le choix du coursier vient d'une personne ou d'un autre logiciel. C'est le régulateur qui affecte, ou le coursier qui scanne un colis, ou bien le choix est indiqué dans un import ou par un logiciel relié par l'API. L'optimisation n'affecte aucune tâche : elle réordonne la liste d'un coursier, et peut en retirer les tâches qui n'entrent pas dans la solution (src/Service/RouteOptimizer.php, js/app/dashboard/redux/actions.js).
 
 **Pourquoi des tâches ont disparu de la liste d'un coursier après une optimisation ?**
 Elles ne rentraient pas dans la solution calculée, ou bien ce sont des collectes que le calcul ne prend pas en compte (voir « Optimisation »). Elles sont revenues dans les tâches non affectées. On peut annuler l'optimisation.
@@ -183,6 +183,7 @@ Elles sont créées à l'ouverture du tableau de dispatch sur la date de demain.
 - src/Service/DeliveryOrderManager.php
 - src/Service/RouteOptimizer.php
 - src/Service/TimeSlotManager.php
+- src/Spreadsheet/DeliverySpreadsheetParser.php
 - src/Spreadsheet/TaskSpreadsheetParser.php
 - src/Utils/OrderTimeHelper.php
 - src/Utils/OrdersRateLimit.php

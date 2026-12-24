@@ -18,7 +18,7 @@ Un incident signale un problème sur une tâche. Il reste ouvert jusqu'à ce qu'
 ## Comment ça marche
 
 1. **Création des tâches.** Pour un repas, la collecte et la remise sont créées quand la commande est acceptée. Rien n'est créé pour l'emporter (src/MessageHandler/Order/CreateTasks.php). Pour un store, les tâches sont créées avec la livraison.
-2. **Affectation.** Un régulateur affecte la tâche à un coursier. Si le store a un « Livreur·euse par défaut », ses livraisons sont affectées à ce coursier dès leur création, sauf les tâches déjà placées dans une tournée. Un coursier peut aussi prendre une livraison libre en scannant un colis (src/Entity/Listener/DeliveryListener.php, src/Controller/BarcodeController.php). Voir la page Dispatch et créneaux.
+2. **Affectation.** Un régulateur affecte la tâche à un coursier. Si le store a un « Livreur·euse par défaut », ses livraisons sont affectées à ce coursier dès leur création, sauf les tâches déjà placées dans une tournée. Un coursier peut aussi prendre une livraison libre en scannant un colis. Une tâche peut enfin arriver déjà affectée, par un import ou par un logiciel relié par l'API (src/Entity/Listener/DeliveryListener.php, src/Controller/BarcodeController.php, src/Import/TaskImportHandler.php, src/Api/State/DeliveryProcessor.php). Voir la page Dispatch et créneaux.
 3. **Démarrage.** Le coursier démarre la tâche, qui passe « en cours ». Pour une livraison de colis, un SMS avec un lien de suivi part au téléphone de l'adresse de cette tâche, s'il est connu et si l'envoi de SMS est activé. Au démarrage de la collecte, c'est donc le contact du lieu de collecte qui le reçoit ; le destinataire ne le reçoit qu'au démarrage de la remise. Pas de SMS pour les commandes de repas (src/MessageHandler/Task/SendSms.php).
 4. **Collecte.** Le coursier termine la collecte. Pour un store, ses responsables reçoivent un e-mail (src/MessageHandler/Task/SendEmail.php). Si la livraison est liée à une commande, le logiciel commence à surveiller l'approche du point de remise (src/MessageHandler/Task/PickOrDrop.php, src/MessageHandler/Order/CreateGeofencingChannel.php).
 5. **Approche.** Quand le coursier arrive à moins de **300 m** de la remise, le client de la commande reçoit une notification dans l'application (pas de SMS), s'il a un compte et si la tâche est toujours affectée à un coursier. La surveillance commence quand la collecte est terminée : si le coursier est déjà à moins de 300 m à ce moment, la notification peut ne pas partir. Pas de notification non plus si la commande a été passée par un régulateur pour le compte du client (src/Entity/Task.php, src/Command/GeofencingCommand.php).
@@ -53,7 +53,7 @@ Un incident signale un problème sur une tâche. Il reste ouvert jusqu'à ce qu'
 - Sur un incident fermé, le menu « Prendre des mesures » est désactivé. Une suggestion en attente peut quand même encore être appliquée ou refusée, et l'appliquer recalcule le prix. L'incident peut être rouvert. Par l'API seulement, un coursier peut aussi fermer un incident de ses tâches ou qu'il a déclaré (js/app/admin/incidents/ux-react-controllers/Incident/ActionBox.tsx, js/app/admin/incidents/ux-react-controllers/Incident/IncidentHeader.tsx, js/app/admin/incidents/[id]/components/OrderDetailsSuggestion.tsx, src/Security/IncidentVoter.php).
 - Actions possibles sur un incident, pour un régulateur. Si la tâche est déjà « terminée », reprogrammer, annuler la tâche et corriger l'adresse ne sont plus proposés. Si elle est « annulée », on peut encore la reprogrammer, mais une commande annulée n'est pas rétablie et le prix n'est pas recalculé (src/Action/Incident/IncidentAction.php, js/app/admin/incidents/ux-react-controllers/Incident/ActionBox.tsx) :
   - **reprogrammer** la tâche à de nouveaux horaires. La tâche est désaffectée et revient à « à faire ». L'incident peut être fermé dans le même geste ;
-  - **appliquer une différence de prix**, en plus ou en moins, pour une livraison de colis dont la commande n'est pas annulée. Pour un repas, le bouton est grisé (js/app/admin/incidents/ux-react-controllers/Incident/ActionBox.tsx). Voir la page Tarification et frais ;
+  - **appliquer une différence de prix**, en plus ou en moins, pour une livraison de colis rattachée à un store et dont la commande n'est pas annulée. Pour un repas ou une livraison sans store, le bouton est grisé (js/app/admin/incidents/ux-react-controllers/Incident/ActionBox.tsx). Voir la page Tarification et frais ;
   - **annuler la tâche**. Pour une livraison de colis, le trajet et le prix sont recalculés. Si toutes les tâches de la livraison sont alors annulées, la commande l'est aussi. Si elle est déjà terminée, l'annulation est refusée (src/MessageHandler/Task/Command/CancelHandler.php) ;
   - **corriger l'adresse**, uniquement pour un incident « Adresse à vérifier ». On choisit une adresse du carnet du store ou une adresse géolocalisée. Pour une livraison de colis, le trajet et le prix sont recalculés ;
   - **accepter ou refuser une suggestion** de modification de la livraison jointe à l'incident. L'acceptation applique la modification et force le recalcul du prix : elle remplace aussi un prix saisi à la main ;
@@ -115,6 +115,7 @@ Non, plus dès qu'un coursier est affecté. Il doit contacter la coopérative.
 - src/Action/Incident/CreateIncident.php
 - src/Action/Incident/IncidentAction.php
 - src/Action/Task/FailureReasons.php
+- src/Api/State/DeliveryProcessor.php
 - src/Command/GeofencingCommand.php
 - src/Controller/BarcodeController.php
 - src/Controller/PawapayController.php
@@ -129,6 +130,7 @@ Non, plus dès qu'un coursier est affecté. Il doit contacter la coopérative.
 - src/Form/RestaurantType.php
 - src/Form/StoreType.php
 - src/Form/TaskCompleteType.php
+- src/Import/TaskImportHandler.php
 - src/MessageHandler/Order/CapturePayment.php
 - src/MessageHandler/Order/CreateGeofencingChannel.php
 - src/MessageHandler/Order/CreateTasks.php

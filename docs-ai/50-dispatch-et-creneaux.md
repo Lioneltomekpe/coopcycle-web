@@ -3,7 +3,7 @@
 > Basé sur le commit 3b4c78c30 du 2026-12-22.
 
 ## En bref
-L'affectation des tâches aux coursiers se fait à la main, par les régulateurs, avec quatre exceptions : un import peut indiquer le coursier (import de tâches) ou une tournée déjà affectée à un coursier (import de livraisons) (src/Spreadsheet/TaskSpreadsheetParser.php, src/Spreadsheet/DeliverySpreadsheetParser.php), un logiciel relié par l'API aussi (src/Api/State/DeliveryProcessor.php), les nouvelles livraisons d'un store qui a un « Livreur·euse par défaut » lui sont affectées automatiquement (src/Entity/Listener/DeliveryListener.php), et un coursier peut prendre une livraison libre en scannant un colis (src/Controller/BarcodeController.php). Le logiciel peut ensuite calculer l'ordre des arrêts d'un coursier (optimisation), mais ce calcul n'affecte aucune tâche (src/Service/RouteOptimizer.php).
+L'affectation des tâches aux coursiers se fait à la main, par les régulateurs, avec quatre exceptions : un import peut indiquer le coursier (import de tâches) ou une tournée déjà affectée à un coursier (import de livraisons) (src/Import/TaskImportHandler.php, src/Import/DeliveryImportHandler.php, src/Doctrine/EventSubscriber/TourSubscriber.php), un logiciel relié par l'API aussi (src/Api/State/DeliveryProcessor.php), les nouvelles livraisons d'un store qui a un « Livreur·euse par défaut » lui sont affectées automatiquement (src/Entity/Listener/DeliveryListener.php), et un coursier peut prendre une livraison libre en scannant un colis (src/Controller/BarcodeController.php). Le logiciel peut ensuite calculer l'ordre des arrêts d'un coursier (optimisation), mais ce calcul n'affecte aucune tâche (src/Service/RouteOptimizer.php). **Écart avec la doc officielle :** elle dit que créer des tâches isolées est obsolète. Le tableau de dispatch le permet pourtant toujours : bouton « Importer », menu « … » puis « Créer une tâche autonome (obsolète) », ou bouton « Dupliquer » d'une tâche, dont la copie n'est rattachée à aucune livraison ([Dispatch dashboard](https://docs.coopcycle.org/en/web/admin/dashboard/), js/app/dashboard/components/Navbar.js, js/app/dashboard/components/TaskModalContent.js, js/app/i18n/locales/fr.json, src/Entity/Task.php).
 Les créneaux fixent les fenêtres horaires proposées : pour les stores, selon des réglages de délai et de jours ouvrés ; pour les restaurants, selon les horaires et, en mode « dès que possible », la préparation et le trajet.
 
 ## Qui peut faire quoi
@@ -41,7 +41,7 @@ Les créneaux fixent les fenêtres horaires proposées : pour les stores, selon 
 - Dans l'application, un coursier n'agit que sur les tâches qui lui sont affectées (src/Entity/Task.php).
 - Reprogrammer une tâche (depuis un incident) la **désaffecte** et la remet à « à faire » : il faut la réaffecter (src/MessageHandler/Task/Command/RescheduleHandler.php).
 - Dès qu'une tâche est affectée, le store ne peut plus ni modifier ni annuler sa livraison (src/Api/State/DeliveryCreateOrUpdateProcessor.php, src/Action/Delivery/Cancel.php).
-- **Il existe une affectation automatique, par store.** Si la fiche d'un store indique un « Livreur·euse par défaut », chaque nouvelle livraison de ce store lui est affectée dès sa création, sauf les tâches déjà placées dans une tournée (src/Entity/Listener/DeliveryListener.php, src/Form/StoreType.php). Par défaut, ce champ est vide. Conséquence : ce store ne peut ni modifier ni annuler lui-même ces livraisons, sauf si leurs tâches sont désaffectées (src/Entity/Listener/DeliveryListener.php, src/Api/State/DeliveryCreateOrUpdateProcessor.php, src/Action/Delivery/Cancel.php). Aucun autre mécanisme ne choisit un coursier tout seul (recherche dans src/, js/app/dashboard/ et l'application mobile).
+- **Il existe une affectation automatique, par store.** Si la fiche d'un store indique un « Livreur·euse par défaut », chaque nouvelle livraison de ce store lui est affectée dès sa création, sauf les tâches déjà placées dans une tournée (src/Entity/Listener/DeliveryListener.php, src/Form/StoreType.php). Avec un import de livraisons qui indique une tournée, d'après le code, les tâches vont d'abord au livreur par défaut, puis au coursier de la tournée si elle est déjà affectée ; sinon elles restent au livreur par défaut (src/Import/DeliveryImportHandler.php, src/Doctrine/EventSubscriber/TourSubscriber.php). Par défaut, ce champ est vide. Conséquence : ce store ne peut ni modifier ni annuler lui-même ces livraisons, sauf si leurs tâches sont désaffectées (src/Entity/Listener/DeliveryListener.php, src/Api/State/DeliveryCreateOrUpdateProcessor.php, src/Action/Delivery/Cancel.php). Aucun autre mécanisme ne choisit un coursier tout seul (recherche dans src/, js/app/dashboard/ et l'application mobile).
 
 **Optimisation**
 - L'optimisation calcule le meilleur ordre pour la liste d'**un** coursier. Les tâches qui n'ont pas pu entrer dans la solution sont retirées de sa liste : le nombre de tâches ainsi laissées de côté est affiché. L'opération peut être annulée (src/Service/RouteOptimizer.php, js/app/dashboard/redux/actions.js).
@@ -52,11 +52,11 @@ Les créneaux fixent les fenêtres horaires proposées : pour les stores, selon 
 - L'optimisation passe par un service externe de calcul d'itinéraires. S'il est en panne, la liste reste inchangée, **aucun message d'erreur** ne s'affiche et l'indicateur de chargement reste visible. Rechargez la page, puis réessayez ou ordonnez à la main (js/app/dashboard/redux/actions.js, js/app/dashboard/redux/uiReducers.js, src/Service/RouteOptimizer.php).
 
 **Livraisons récurrentes**
-- Les commandes d'une date sont créées quand un régulateur **ouvre le tableau de dispatch sur cette date**, aujourd'hui ou plus tard. Si personne ne l'ouvre, rien n'est créé : aucune tâche automatique ne le fait la nuit (js/app/dashboard/components/RightPanel.js, src/Scheduler/BaseProvider.php).
+- Les commandes d'une date sont créées quand un régulateur **ouvre le dispatch sur cette date**, aujourd'hui ou plus tard, sur le site ou dans l'application. Si personne ne l'ouvre, rien n'est créé : aucune tâche automatique ne le fait la nuit (js/app/dashboard/components/RightPanel.js, src/Scheduler/BaseProvider.php ; coopcycle-app : src/navigation/dispatch/components/GroupedTasks.tsx).
 - Seules les récurrences actives ce jour-là et non en pause sont prises en compte. Une récurrence peut avoir une date de début et une date de fin (src/Entity/Task/RecurrenceRule.php). Une date ne peut pas être traitée deux fois en même temps (src/Action/Task/GenerateOrders.php, src/MessageHandler/GenerateOrdersForDateHandler.php).
 - Une récurrence peut avoir son propre prix fixe ou son propre jeu de règles, utilisé à la place de celui du store. Attention au prix, sauf s'il est fixe : si aucune règle du jeu utilisé ne donne de prix, la commande est créée à 0 € avec un incident « Prix à vérifier » ; s'il n'y a aucun jeu de règles, elle est créée à 0 € **sans incident**. Voir la page Tarification et frais (src/Service/DeliveryOrderManager.php, src/Pricing/PricingManager.php).
 
-- Une récurrence créée depuis le tableau de dispatch ne crée pas de commandes ([doc officielle, Recurrence rules](https://docs.coopcycle.org/en/package-delivery/local-commerce/recurrence-rules/)).
+- Une récurrence créée depuis le tableau de dispatch (méthode obsolète) ne crée rien automatiquement ([doc officielle, Recurrence rules](https://docs.coopcycle.org/en/package-delivery/local-commerce/recurrence-rules/)). Il faut ouvrir la règle et cliquer sur « Générer les tâches » pour la date affichée. Si la règle commence par une collecte et compte au moins deux tâches, une livraison et sa commande sont créées. Sinon, les tâches restent isolées (js/app/dashboard/components/RecurrenceRuleModalContent.js, src/Action/Task/RecurrenceRuleBetween.php).
 - **Écart avec la doc officielle :** elle présente la création comme automatique, et propose une astuce de saisie pour mettre en pause ([Recurrence rules](https://docs.coopcycle.org/en/package-delivery/local-commerce/recurrence-rules/)). Dans le logiciel, il faut ouvrir le dispatch, et un bouton de pause existe (src/Controller/Utils/StoreTrait.php).
 
 **Règles d'un créneau store** (src/Form/Type/TimeSlotChoiceLoader.php, src/Form/Type/TimeSlotChoice.php)
@@ -81,7 +81,7 @@ Les créneaux fixent les fenêtres horaires proposées : pour les stores, selon 
 - Le **délai de dispatch** est un réglage global posé par un régulateur depuis le tableau des commandes repas. Il repousse les heures de collecte possibles de tous les restaurants en mode « dès que possible ». Il ne retire aucun des créneaux proposés par ceux à créneaux fixes (src/Controller/AdminController.php, src/Utils/ShippingDateFilter.php, src/Utils/OrderTimeHelper.php).
 - Le temps de préparation dépend de règles qui peuvent tenir compte du montant de la commande et du mode rush du restaurant. Pour une commande multi-restaurants, c'est le plus long qui compte (src/Utils/PreparationTimeCalculator.php).
 - Le **mode rush** s'active depuis le tableau de bord du restaurant ou son application, et s'arrête tout seul chaque nuit à minuit. Il ne change rien si le restaurant a ses propres règles de préparation sans cas « rush » (js/app/foodtech/dashboard/components/Dashboard.js, src/Scheduler/BaseProvider.php, src/MessageHandler/ResetRushModeHandler.php, src/Utils/PreparationTimeCalculator.php ; coopcycle-app : src/navigation/restaurant/Settings.tsx).
-- Si le client a choisi « dès que possible » et qu'aucune plage n'est disponible au moment du paiement, le paiement échoue et la commande n'est pas passée. **Mais l'argent peut déjà être bloqué ou pris, et le logiciel ne le rend pas.** Avec Stripe, ou Paygreen dans l'application, la somme peut rester réservée. Avec Pawapay, ou Mercado Pago dans l'application, le client est déjà débité : remboursez-le chez le prestataire. **Non vérifié :** avec Paygreen sur le site, ce refus ne s'applique pas. On ne sait pas, sans test, si la commande est enregistrée : vérifiez la commande et le paiement. À cette dernière étape, une commande gratuite passe quand même. Voir la page Commandes et annulation (src/MessageHandler/Order/Command/CheckoutHandler.php, src/Controller/StripeController.php, src/Controller/PaygreenController.php, src/Controller/PawapayController.php, src/Action/Order/Pay.php).
+- Si le client a choisi « dès que possible » et qu'aucune plage n'est disponible au moment du paiement, le paiement échoue et la commande n'est pas passée. **Mais l'argent peut déjà être bloqué ou pris, et le logiciel ne le rend pas.** Avec Stripe, ou avec Paygreen (dans l'application, ou par carte sur le site), la somme peut rester réservée. Avec Pawapay, le client est déjà débité : remboursez-le chez le prestataire. Avec Mercado Pago, sur le site, rien n'est encore débité à ce stade. La carte cadeau et Edenred ne sont pas encore débités à ce stade, et en espèces rien n'est pris. Exception : pour Conecs, Swile et Restoflash, payés depuis le site sur la page de Paygreen, ce refus ne s'applique pas, et la somme est déjà au moins réservée. À cette dernière étape, une commande gratuite n'est pas refusée non plus. **Non vérifié :** dans ces deux cas, d'après le code, le client voit une page d'erreur et la commande peut être enregistrée sans créneau. Vérifiez la commande et le paiement. Voir la page Commandes et annulation (src/MessageHandler/Order/Command/CheckoutHandler.php, src/MessageHandler/Order/UpdateState.php, src/Entity/Sylius/OrderTimeline.php, src/Controller/OrderController.php, js/app/components/Payment/paygreen.js, src/Controller/StripeController.php, src/Controller/PaygreenController.php, src/Controller/PawapayController.php, src/Action/Order/Pay.php).
 
 ## Ce qui dépend de votre coopérative
 
@@ -130,36 +130,45 @@ Augmenter le délai de dispatch depuis le tableau des commandes repas : les cré
 Oui, la reprogrammation la désaffecte.
 
 **Pourquoi les livraisons récurrentes de demain n'apparaissent-elles pas ?**
-Elles sont créées à l'ouverture du tableau de dispatch sur la date de demain. Ouvrez cette date, et vérifiez que la récurrence n'est pas en pause ni terminée.
+Elles sont créées à l'ouverture du dispatch (site ou application) sur la date de demain. Ouvrez cette date, et vérifiez que la récurrence n'est pas en pause ni terminée. Si elle a été créée depuis le tableau de dispatch, ouvrez la règle et cliquez sur « Générer les tâches ».
 
 ## Sources
 - config/services.yaml
+- js/app/components/Payment/paygreen.js
 - js/app/components/delivery-form/components/task/TaskDateTime.tsx
+- js/app/dashboard/components/Navbar.js
+- js/app/dashboard/components/RecurrenceRuleModalContent.js
 - js/app/dashboard/components/RightPanel.js
 - js/app/dashboard/components/TaskList.js
+- js/app/dashboard/components/TaskModalContent.js
 - js/app/dashboard/components/context-menus/TasksContextMenu.js
 - js/app/dashboard/redux/actions.js
 - js/app/dashboard/redux/handleDrag.js
 - js/app/dashboard/redux/uiReducers.js
 - js/app/foodtech/dashboard/components/Dashboard.js
+- js/app/i18n/locales/fr.json
 - src/Action/Delivery/Cancel.php
 - src/Action/Delivery/SuggestOptimizations.php
 - src/Action/Order/Pay.php
 - src/Action/Task/AssignTrait.php
 - src/Action/Task/GenerateOrders.php
+- src/Action/Task/RecurrenceRuleBetween.php
 - src/Api/State/DeliveryCreateOrUpdateProcessor.php
 - src/Api/State/DeliveryProcessor.php
 - src/Controller/AdminController.php
 - src/Controller/BarcodeController.php
+- src/Controller/OrderController.php
 - src/Controller/PawapayController.php
 - src/Controller/PaygreenController.php
 - src/Controller/StripeController.php
 - src/Controller/Utils/RestaurantTrait.php
 - src/Controller/Utils/StoreTrait.php
+- src/Doctrine/EventSubscriber/TourSubscriber.php
 - src/Entity/Delivery.php
 - src/Entity/Listener/DeliveryListener.php
 - src/Entity/Restaurant/PreparationTimeRule.php
 - src/Entity/Store.php
+- src/Entity/Sylius/OrderTimeline.php
 - src/Entity/Task.php
 - src/Entity/Task/RecurrenceRule.php
 - src/Entity/Task/RecurrenceRuleGeneration.php
@@ -174,8 +183,11 @@ Elles sont créées à l'ouverture du tableau de dispatch sur la date de demain.
 - src/Form/Type/TimeSlotChoice.php
 - src/Form/Type/TimeSlotChoiceLoader.php
 - src/Form/Type/TimeSlotChoiceType.php
+- src/Import/DeliveryImportHandler.php
+- src/Import/TaskImportHandler.php
 - src/MessageHandler/GenerateOrdersForDateHandler.php
 - src/MessageHandler/Order/Command/CheckoutHandler.php
+- src/MessageHandler/Order/UpdateState.php
 - src/MessageHandler/ResetRushModeHandler.php
 - src/MessageHandler/Task/Command/RescheduleHandler.php
 - src/Pricing/PricingManager.php
@@ -183,8 +195,6 @@ Elles sont créées à l'ouverture du tableau de dispatch sur la date de demain.
 - src/Service/DeliveryOrderManager.php
 - src/Service/RouteOptimizer.php
 - src/Service/TimeSlotManager.php
-- src/Spreadsheet/DeliverySpreadsheetParser.php
-- src/Spreadsheet/TaskSpreadsheetParser.php
 - src/Utils/OrderTimeHelper.php
 - src/Utils/OrdersRateLimit.php
 - src/Utils/PreparationTimeCalculator.php
@@ -193,11 +203,13 @@ Elles sont créées à l'ouverture du tableau de dispatch sur la date de demain.
 
 Application mobile (dépôt coopcycle-app, commit 0de4b8859) :
 - coopcycle-app : src/navigation/courier/barcode/Barcode.tsx
+- coopcycle-app : src/navigation/dispatch/components/GroupedTasks.tsx
 - coopcycle-app : src/navigation/restaurant/Settings.tsx
 - coopcycle-app : src/redux/App/reducers.ts
 
 Documentation officielle :
 - https://docs.coopcycle.org/en/app/restaurant/
 - https://docs.coopcycle.org/en/package-delivery/local-commerce/recurrence-rules/
+- https://docs.coopcycle.org/en/web/admin/dashboard/
 - https://docs.coopcycle.org/en/web/admin/deliveries/timeslots/
 - https://docs.coopcycle.org/en/web/admin/foodtech_dashboard/

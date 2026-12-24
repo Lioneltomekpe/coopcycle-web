@@ -53,7 +53,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Délai de prévenance** : temps minimum entre la commande et la fin d'un créneau pour que ce créneau reste proposé (src/Form/Type/TimeSlotChoice.php).
 
-**Livraison récurrente** : livraison programmée pour se répéter (par exemple tous les lundis). Les commandes d'une date sont créées quand un régulateur ouvre le tableau de dispatch sur cette date (aujourd'hui ou plus tard). Une récurrence peut être mise en pause, ou limitée par une date de début et de fin (js/app/dashboard/components/RightPanel.js, src/Entity/Task/RecurrenceRule.php).
+**Livraison récurrente** : livraison programmée pour se répéter (par exemple tous les lundis). Les commandes d'une date sont créées quand un régulateur ouvre le dispatch sur cette date (aujourd'hui ou plus tard), sur le site ou dans l'application. Exception : une récurrence créée depuis le tableau de dispatch ne crée rien automatiquement (voir la page Dispatch et créneaux). Une récurrence peut être mise en pause, ou limitée par une date de début et de fin (js/app/dashboard/components/RightPanel.js, src/Entity/Task/RecurrenceRule.php ; coopcycle-app : src/navigation/dispatch/components/GroupedTasks.tsx).
 
 **Motif d'échec** : raison choisie **en signalant un incident** (client absent, adresse incorrecte, colis endommagé…). Malgré son nom, il n'est pas demandé quand on déclare une tâche en échec. La liste par défaut peut être remplacée par une liste propre à un store ou à un restaurant. Le logiciel pose lui-même deux motifs : « Adresse à vérifier » et « Prix à vérifier » (src/Action/Task/FailureReasons.php, src/Form/TaskCompleteType.php, src/Resources/config/failure_reasons.yml).
 
@@ -85,7 +85,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Supplément manuel** : ligne de prix ajoutée par un régulateur à partir d'une règle prévue pour cela (src/Pricing/ManualSupplement.php).
 
-**Autorisation / capture** : au moment de la commande, la somme est seulement réservée sur la carte (autorisation). Elle est réellement débitée plus tard (capture) (src/Service/StripeManager.php). Exception : avec Mercado Pago, la carte est en pratique débitée dès la commande, qu'elle accepte ou non le débit différé. Avec Pawapay (paiement par téléphone, au Ghana), le client est aussi débité dès la commande (src/Service/MercadopagoManager.php, src/Controller/PawapayController.php).
+**Autorisation / capture** : au moment de la commande, la somme est seulement réservée sur la carte (autorisation). Elle est réellement débitée plus tard (capture) (src/Service/StripeManager.php). Exception : avec Mercado Pago, la carte est en pratique débitée dès la commande, qu'elle accepte ou non le débit différé. Avec Pawapay (paiement par téléphone, au Ghana), le client est aussi débité dès la commande (src/Service/MercadopagoManager.php, src/Controller/PawapayController.php). Un client qui paie une livraison par un lien de paiement est aussi débité tout de suite (src/Controller/PublicController.php).
 
 **Remboursement** : restitution de tout ou partie d'un paiement déjà débité, faite depuis un incident si le moyen de paiement le permet, avec une « partie responsable » : « Marchand » ou « Plateforme » (src/Entity/Refund.php, js/app/admin/incidents/ux-react-controllers/Incident/ActionBox/Refund.tsx).
 
@@ -114,6 +114,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 - src/Controller/EmbedController.php
 - src/Controller/OrderController.php
 - src/Controller/PawapayController.php
+- src/Controller/PublicController.php
 - src/Domain/Order/Workflow/Guard.php
 - src/Entity/Contract.php
 - src/Entity/Delivery.php
@@ -157,3 +158,6 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 - src/Utils/PreparationTimeCalculator.php
 - src/Validator/Constraints/OrderValidator.php
 - translations/messages.fr.yml
+
+Application mobile (dépôt coopcycle-app, commit 0de4b8859) :
+- coopcycle-app : src/navigation/dispatch/components/GroupedTasks.tsx

@@ -4,7 +4,7 @@
 
 ## En bref
 Il y a deux systèmes de prix. Pour un **repas**, le contrat du restaurant fixe ce que paie le client pour la livraison et ce que garde la coopérative (commission et autres frais). Pour une **livraison de colis** (store), un jeu de règles calcule le prix.
-Attention : pour un store **sans jeu de règles**, une livraison est créée à 0 € **sans incident**, sauf si un régulateur choisit un jeu de règles ou saisit un prix. S'il a un jeu de règles mais qu'aucune règle ne correspond, le prix est aussi 0 €, mais un incident « Prix à vérifier » est ouvert. Dans les deux cas, ce 0 € ne se corrige jamais tout seul.
+Attention : pour un store **sans jeu de règles**, une livraison est créée à 0 € **sans incident**, sauf si un régulateur choisit un jeu de règles ou saisit un prix. S'il a un jeu de règles mais qu'aucune règle ne donne de prix, le prix est aussi 0 €, mais un incident « Prix à vérifier » est ouvert. Dans les deux cas, ce 0 € ne se corrige jamais tout seul.
 
 ## Qui peut faire quoi
 
@@ -12,7 +12,7 @@ Attention : pour un store **sans jeu de règles**, une livraison est créée à 
 |---|---|
 | Administrateur | Créer et modifier les jeux de règles de prix. Choisir le jeu de règles d'un store. Modifier le contrat d'un restaurant, y compris qui paie les frais de paiement en ligne (src/Form/StoreType.php, src/Form/RestaurantType.php, src/Form/ContractType.php). |
 | Régulateur | Sur une livraison de colis : choisir un autre jeu de règles, ajouter des suppléments manuels, saisir un prix arbitraire, demander un recalcul (src/Api/State/DeliveryCreateOrUpdateProcessor.php). Appliquer une différence de prix depuis un incident (src/Action/Incident/IncidentAction.php, js/app/admin/incidents/ux-react-controllers/Incident/ActionBox.tsx). |
-| Store | Créer et modifier ses livraisons. Le prix est alors recalculé avec les règles, sauf s'il a été saisi à la main ou s'il est resté au prix provisoire de 0 €. Il ne peut ni choisir le jeu de règles, ni ajouter de supplément, ni saisir de prix (src/Api/State/DeliveryCreateOrUpdateProcessor.php). |
+| Store | Créer ses livraisons, et les modifier tant qu'aucune tâche n'est affectée à un coursier. Le prix est alors recalculé avec les règles, sauf s'il a été saisi à la main ou s'il est resté au prix provisoire de 0 €. Il ne peut ni choisir le jeu de règles, ni ajouter de supplément, ni saisir de prix (src/Api/State/DeliveryCreateOrUpdateProcessor.php). |
 | Restaurateur | Ne voit pas le contrat : il est réservé à l'administrateur (src/Form/RestaurantType.php). |
 
 ## Comment ça marche
@@ -28,7 +28,7 @@ Attention : pour un store **sans jeu de règles**, une livraison est créée à 
    - plus les frais de contenants Loopeat, et ceux « En boîte le plat » si le restaurant l'a prévu ainsi.
 
    Le résultat n'est jamais négatif : s'il l'est, il est ramené à 0 (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
-4. Le restaurant reçoit le total payé par le client moins les frais de plateforme. Avec Stripe, il faut aussi retirer les frais de paiement en ligne si le contrat dit que le restaurant les paie, ce qui est le choix par défaut (src/Service/StripeManager.php, src/Entity/Contract.php). Exception : la part payée en titre-restaurant est encaissée directement par le restaurant, et la coopérative lui facture ses frais à part. Pour le complément par carte, voir la page Paiement et remboursement (src/Sylius/Payment/MealVoucherPaymentMethods.php).
+4. Le restaurant reçoit le total payé par le client moins les frais de plateforme. Avec Stripe, il faut aussi retirer les frais de paiement en ligne si le contrat dit que le restaurant les paie, ce qui est le choix par défaut (src/Service/StripeManager.php, src/Entity/Contract.php). Exceptions : pour un paiement en espèces, le logiciel ne verse et ne prélève rien. La part payée en titre-restaurant est encaissée directement par le restaurant, et la coopérative lui facture ses frais à part. Pour le complément par carte, voir la page Paiement et remboursement (src/Sylius/Payment/MealVoucherPaymentMethods.php).
 
    Le circuit de l'argent selon le prestataire, et le cas d'un restaurant sans compte de paiement relié, sont décrits dans la page Paiement et remboursement.
 
@@ -36,25 +36,25 @@ Attention : pour un store **sans jeu de règles**, une livraison est créée à 
 
 ### Livraison de colis (store)
 1. Le jeu de règles utilisé est, par ordre de priorité : celui choisi par un régulateur pour cette livraison, puis celui déjà choisi pour la commande, puis celui du store (src/Pricing/PricingManager.php).
-2. Chaque règle a une **condition** et un **prix**. Les conditions peuvent porter sur la distance, le poids, le type de véhicule, les colis, les adresses de collecte et de remise (zone, horaires, remise à la porte) et le créneau. Le total de la commande est aussi proposé, mais il ne sert que pour les frais de livraison d'un repas : il vaut 0 pour un colis (src/ExpressionLanguage/ExpressionLanguage.php, src/ExpressionLanguage/DeliveryExpressionLanguageVisitor.php, src/ExpressionLanguage/TaskExpressionLanguageVisitor.php).
-3. Une règle s'applique soit à la **livraison entière**, soit à **chaque point** (chaque collecte ou remise) (src/Entity/Delivery/PricingRule.php, src/Pricing/PriceCalculationVisitor.php). La distance ne s'utilise que dans une règle « livraison entière », et le créneau que dans une règle « par point » (js/app/delivery/pricing/components/RulePickerLine/RulePickerTypeSelect.js).
+2. Chaque règle a une **condition** et un **prix**. Les conditions peuvent porter sur la distance, le poids, les colis, les adresses de collecte et de remise (zone, horaires) et le créneau. « Type de véhicule » et « remise à la porte » sont marqués « Obsolète » : ne les utilisez plus. Le véhicule compte toujours comme un vélo. Le total de la commande est aussi proposé, mais il ne sert que pour les frais de livraison d'un repas : il vaut 0 pour un colis (src/ExpressionLanguage/ExpressionLanguage.php, src/ExpressionLanguage/DeliveryExpressionLanguageVisitor.php, src/ExpressionLanguage/TaskExpressionLanguageVisitor.php).
+3. Une règle s'applique soit à la **livraison entière**, soit à **chaque point** (chaque collecte ou remise) (src/Entity/Delivery/PricingRule.php, src/Pricing/PriceCalculationVisitor.php). Il peut rester d'anciennes « Règles héritées », déconseillées : en mode « toutes les règles », elles comptent une fois jusqu'à deux points, et une fois par point au-delà. La distance ne s'utilise que dans une règle « livraison entière », et le créneau que dans une règle « par point » (js/app/delivery/pricing/components/RulePickerLine/RulePickerTypeSelect.js).
 4. Deux modes de calcul existent. Les règles sont lues de haut en bas, une fois pour la livraison entière et une fois pour chaque point, puis tous les résultats sont additionnés :
    - « toutes les règles qui correspondent » : chaque règle qui correspond compte ;
-   - « la première règle qui correspond » : une règle au plus pour la livraison entière, **et une au plus pour chaque point**. Plusieurs règles peuvent donc s'appliquer à la même livraison.
+   - « la première règle qui correspond » : une règle au plus pour la livraison entière, **et une au plus pour chaque point**. Plusieurs règles peuvent donc s'appliquer à la même livraison. **Écart avec la doc officielle :** elle dit qu'une seule règle s'applique ([Method of calculation](https://docs.coopcycle.org/en/admin/pricing_method_of_calculation)).
 
    (src/Pricing/PriceCalculationVisitor.php, src/Form/PricingRuleSetType.php).
 5. Quatre formes de prix sont possibles (src/Pricing/PriceExpressionParser.php) :
    - **fixe** ;
-   - **par palier** : un prix pour chaque tranche entamée au-delà d'un seuil. Par exemple 4,50 € par tranche de 2 km entamée au-delà de 2,5 km. Jusqu'au seuil inclus, la règle vaut 0. La règle peut aussi être multipliée, par exemple par le nombre de colis (src/ExpressionLanguage/PriceRangeExpressionLanguageProvider.php) ;
+   - **par palier** : un prix pour chaque tranche entamée au-delà d'un seuil. Par exemple 4,50 € par tranche de 2 km entamée au-delà de 2,5 km. Jusqu'au seuil inclus, la règle vaut 0, **mais compte comme trouvée** : en mode « première règle », les suivantes ne sont pas lues. Si aucune autre règle ne donne de prix, la livraison passe au prix provisoire de 0 €. Prévoyez une règle de base. La règle peut aussi être multipliée, par exemple par le nombre de colis (src/ExpressionLanguage/PriceRangeExpressionLanguageProvider.php) ;
    - **par colis** : un prix par colis d'un type donné, avec un prix réduit à partir d'un certain nombre de colis (src/ExpressionLanguage/PricePerPackageExpressionLanguageProvider.php) ;
-   - **pourcentage** : une majoration ou une remise appliquée au sous-total déjà calculé par les lignes précédentes (src/Pricing/OnDemandDeliveryProductProcessor.php).
+   - **pourcentage** : une majoration ou une remise. Dans une règle « livraison entière », elle porte sur le prix de tous les points et des règles « livraison entière » placées avant. Dans une règle « par point », elle ne porte que sur le prix de ce point (src/Pricing/OnDemandDeliveryProductProcessor.php).
 6. Une **grille de prix (matrice)** n'est qu'un outil de saisie : chaque case devient une règle ordinaire du jeu (src/Entity/Delivery/PricingMatrix.php).
 
 ## Règles et cas particuliers
 
 **Quand le prix ne peut pas être calculé**
 - Si aucun jeu de règles n'est configuré (ni pour la livraison, ni pour le store), la livraison est créée à **0 €**, avec le libellé « Contactez-nous pour plus de détails ». **Aucun incident n'est ouvert.** Le formulaire de livraison affiche « Le prix n'a pas pu être calculé », et la fiche du store signale qu'il n'a pas de tarification. Une livraison créée sans ce formulaire (API, import, récurrence) n'affiche rien et peut être facturée 0 € : vérifiez que chaque store a un jeu de règles (src/Pricing/PricingManager.php, translations/messages.fr.yml, js/app/components/delivery-form/components/order/OrderOnCheckout.tsx, templates/store/form/_partials/settings.html.twig).
-- Si un jeu de règles existe mais qu'aucune règle ne correspond, la livraison est créée quand même, au prix provisoire de **0**. Un incident « Prix à vérifier » est ouvert sur la collecte pour qu'un régulateur fixe le prix. Si l'incident ne peut pas être créé, l'erreur est seulement notée dans les journaux : la livraison reste à 0 € sans incident (src/Pricing/PricingManager.php, src/Pricing/PriceReviewIncidents.php).
+- Si un jeu de règles existe mais qu'aucune règle ne donne de prix, la livraison est créée quand même, au prix provisoire de **0**. Un incident « Prix à vérifier » est ouvert sur la collecte pour qu'un régulateur fixe le prix. Si l'incident ne peut pas être créé, l'erreur est seulement notée dans les journaux : la livraison reste à 0 € sans incident (src/Pricing/PricingManager.php, src/Pricing/PriceReviewIncidents.php). Exception : un formulaire public de livraison refuse la demande, sans créer ni livraison ni incident (src/Controller/EmbedController.php).
 - **Ce prix provisoire de 0 € n'est jamais recalculé tout seul.** Dans les deux cas ci-dessus, le logiciel l'enregistre comme un prix saisi à la main. Il reste donc à 0 € quand le store modifie la livraison, quand une tâche est annulée ou quand une adresse est corrigée, même si le store a reçu un jeu de règles entre-temps (src/Pricing/PricingManager.php, src/Entity/Sylius/Order.php, src/Api/State/DeliveryCreateOrUpdateProcessor.php).
 - Pour le corriger, un régulateur ouvre la livraison. Il choisit « Appliquer le nouveau prix » (proposé quand les règles donnent maintenant un autre prix), ou une autre tarification, ou il saisit un prix (js/app/components/delivery-form/components/order/OrderEditing.tsx, js/app/components/delivery-form/components/order/PriceAdjustments.tsx). Il peut aussi appliquer une différence de prix depuis un incident (voir plus bas).
 - **Livraison récurrente** : elle peut avoir son propre prix fixe ou son propre jeu de règles, utilisé à la place de celui du store. Sinon, les règles ci-dessus s'appliquent à chaque commande créée (src/Service/DeliveryOrderManager.php). L'écran des récurrences ne signale que celles où aucune règle ne correspond. Il ne signale pas celles d'un store sans jeu de règles, dont les commandes seront créées à 0 € (src/Controller/Utils/StoreTrait.php).
@@ -68,7 +68,7 @@ Attention : pour un store **sans jeu de règles**, une livraison est créée à 
 - Les tâches annulées ne comptent plus dans le calcul (src/Pricing/PriceCalculationVisitor.php).
 
 **Créneaux et prix**
-- Si une livraison n'a pas de créneau explicite, le logiciel cherche un créneau du store qui correspond exactement à ses horaires, pour que les règles basées sur le créneau fonctionnent. S'il n'en trouve pas, il continue sans créneau. Les règles qui dépendent du créneau ne s'appliquent alors pas (src/Pricing/PricingManager.php).
+- Si une livraison n'a pas de créneau explicite, le logiciel cherche un créneau du store qui correspond exactement à ses horaires, pour que les règles basées sur le créneau fonctionnent. S'il n'en trouve pas, il continue sans créneau. Une règle « créneau égal à » ne s'applique alors pas, mais une règle « créneau différent de » s'applique : la doc officielle la conseille en secours ([Pricing rule](https://docs.coopcycle.org/en/admin/pricing_rule)) (src/ExpressionLanguage/TaskExpressionLanguageVisitor.php, src/Pricing/PricingManager.php).
 
 **Différence de prix appliquée depuis un incident**
 - Pour une **livraison de colis** dont la commande n'est pas annulée, un régulateur peut ajouter ou retirer un montant sur la commande liée à l'incident. Le total ne peut pas devenir négatif (src/Action/Incident/IncidentAction.php, js/app/admin/incidents/ux-react-controllers/Incident/ActionBox.tsx).
@@ -105,12 +105,14 @@ Attention : pour un store **sans jeu de règles**, une livraison est créée à 
 | Méthode de facturation : à l'unité ou en pourcentage du montant. Simple indication reprise dans l'export des commandes, sans effet sur les prix | Fiche restaurant ou store (administrateur). Visible seulement si l'option de facturation est activée sur l'instance, ce qui n'est pas le cas par défaut | src/Form/LocalBusinessType.php, .env.dist, src/Utils/RestaurantStats.php |
 | Assujetti à la TVA ou non | Réglages (administrateur) | src/Form/SettingsType.php |
 
+**Écart avec la doc officielle :** elle demande d'activer ou non le montant variable pour le client et pour le restaurant en même temps ([Settlement](https://docs.coopcycle.org/en/food-tech/restaurants/general-settings/#settlement)). Le logiciel accepte deux choix différents (src/Sylius/OrderProcessing/OrderFeeProcessor.php).
+
 Par défaut, un nouveau contrat a tous ses montants et taux à 0, et c'est le restaurant qui paie les frais de paiement en ligne (src/Entity/Contract.php).
 
 ## Questions fréquentes
 
 **Une livraison est à 0 €, est-ce normal ?**
-Soit le store n'a pas de jeu de règles : aucun incident n'est créé. Soit aucune règle ne correspond : un incident « Prix à vérifier » doit exister. Dans les deux cas, corriger les règles ne suffit pas : les livraisons déjà créées restent à 0 €. Un régulateur doit corriger le prix de chacune, depuis la livraison ou depuis un incident.
+Soit le store n'a pas de jeu de règles : aucun incident n'est créé. Soit aucune règle ne donne de prix (aucune ne correspond, ou seulement une règle par palier sous son seuil) : un incident « Prix à vérifier » doit exister. Dans les deux cas, corriger les règles ne suffit pas : les livraisons déjà créées restent à 0 €. Un régulateur doit corriger le prix de chacune, depuis la livraison ou depuis un incident.
 
 **Le store a modifié sa livraison et le prix a changé, pourquoi ?**
 Le logiciel a recalculé le prix avec les règles, d'après la livraison modifiée. Deux prix ne changent pas : un prix saisi à la main par un régulateur, et le prix provisoire de 0 €.
@@ -119,7 +121,7 @@ Le logiciel a recalculé le prix avec les règles, d'après la livraison modifi�
 Un régulateur peut saisir un prix arbitraire sur la livraison, ou choisir un autre jeu de règles pour cette livraison.
 
 **Qui supporte une promotion sur un repas ?**
-Le restaurant, si la promotion a été créée depuis sa fiche sans cocher « Diminuer les frais de plateforme ». La coopérative, si la case est cochée ou s'il s'agit d'un avoir, mais seulement jusqu'au montant de ses frais de plateforme. Le surplus est pour le restaurant.
+Le restaurant, si la promotion a été créée depuis sa fiche sans cocher « Diminuer les frais de plateforme ». La coopérative, si la case est cochée, ou s'il s'agit d'un avoir, d'une récompense de fidélité ou d'une promotion créée pour toute la plateforme, mais seulement jusqu'au montant de ses frais de plateforme. Le surplus est pour le restaurant.
 
 **Que paie le client pour une commande à emporter ?**
 Les produits, moins les promotions, plus le pourboire et les frais de contenants réutilisables éventuels. Aucun frais de livraison. La commission « à emporter » est prise sur la part du restaurant.
@@ -137,6 +139,7 @@ Le montant fixe du contrat.
 - src/Action/Incident/IncidentAction.php
 - src/Api/State/CreateCreditNoteProcessor.php
 - src/Api/State/DeliveryCreateOrUpdateProcessor.php
+- src/Controller/EmbedController.php
 - src/Controller/Utils/StoreTrait.php
 - src/Entity/Contract.php
 - src/Entity/Delivery/PricingMatrix.php
@@ -177,3 +180,6 @@ Documentation officielle :
 - https://docs.coopcycle.org/en/admin/invoicing/
 - https://docs.coopcycle.org/en/food-tech/restaurants/product-settings/
 - https://docs.coopcycle.org/en/admin/data-analytics/
+- https://docs.coopcycle.org/en/admin/pricing_method_of_calculation
+- https://docs.coopcycle.org/en/admin/pricing_rule
+- https://docs.coopcycle.org/en/food-tech/restaurants/general-settings/

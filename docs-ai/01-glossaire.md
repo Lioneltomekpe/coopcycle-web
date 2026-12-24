@@ -57,7 +57,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Motif d'échec** : raison choisie **en signalant un incident** (client absent, adresse incorrecte, colis endommagé…). Malgré son nom, il n'est pas demandé quand on déclare une tâche en échec. La liste par défaut peut être remplacée par une liste propre à un store ou à un restaurant. Le logiciel pose lui-même deux motifs : « Adresse à vérifier » et « Prix à vérifier » (src/Action/Task/FailureReasons.php, src/Form/TaskCompleteType.php, src/Resources/config/failure_reasons.yml).
 
-**Incident** : signalement d'un problème sur une tâche, ouvert jusqu'à ce qu'un régulateur le traite et le ferme. Un incident fermé peut être rouvert. Le logiciel en crée lui-même dans deux cas : aucune règle de prix ne correspond, ou l'adresse reçue d'un transporteur est introuvable ou trop éloignée (src/Entity/Incident/Incident.php, src/Pricing/PriceReviewIncidents.php, src/Transporter/ImportFromPoint.php).
+**Incident** : signalement d'un problème sur une tâche, ouvert jusqu'à ce qu'un régulateur le traite et le ferme. Un incident fermé peut être rouvert. Le logiciel en crée lui-même dans deux cas : aucune règle ne donne de prix, ou l'adresse reçue d'un transporteur est introuvable ou trop éloignée (src/Entity/Incident/Incident.php, src/Pricing/PriceReviewIncidents.php, src/Transporter/ImportFromPoint.php).
 
 **Géorepérage (geofencing)** : détection de l'arrivée du coursier à moins de 300 m du point de remise (src/Entity/Task.php).
 
@@ -85,7 +85,7 @@ Les mots du logiciel CoopCycle, tels qu'ils sont utilisés dans les autres pages
 
 **Supplément manuel** : ligne de prix ajoutée par un régulateur à partir d'une règle prévue pour cela (src/Pricing/ManualSupplement.php).
 
-**Autorisation / capture** : au moment de la commande, la somme est seulement réservée sur la carte (autorisation). Elle est réellement débitée plus tard (capture) (src/Service/StripeManager.php). Exception : avec Mercado Pago ou Pawapay, la carte est en pratique débitée dès la commande, qu'elle accepte ou non le débit différé (src/Service/MercadopagoManager.php, src/Controller/PawapayController.php).
+**Autorisation / capture** : au moment de la commande, la somme est seulement réservée sur la carte (autorisation). Elle est réellement débitée plus tard (capture) (src/Service/StripeManager.php). Exception : avec Mercado Pago, la carte est en pratique débitée dès la commande, qu'elle accepte ou non le débit différé. Avec Pawapay (paiement par téléphone, au Ghana), le client est aussi débité dès la commande (src/Service/MercadopagoManager.php, src/Controller/PawapayController.php).
 
 **Remboursement** : restitution de tout ou partie d'un paiement déjà débité, faite depuis un incident si le moyen de paiement le permet, avec une « partie responsable » : « Marchand » ou « Plateforme » (src/Entity/Refund.php, js/app/admin/incidents/ux-react-controllers/Incident/ActionBox/Refund.tsx).
 
